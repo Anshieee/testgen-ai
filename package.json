@@ -1,7 +1,7 @@
 {
   "name": "testgen-ai",
   "version": "0.1.0",
-  "description": "AI-powered Playwright test generation for React components using IBM Bob 2.0",
+  "description": "Playwright tests from React components + user stories, with every assertion grounded in the component source",
   "main": "dist/index.js",
   "bin": {
     "testgen": "dist/cli.js"
@@ -15,21 +15,21 @@
     "clean": "rm -rf dist",
     "prepare": "npm run build",
     "testgen": "ts-node src/cli.ts generate",
-    "testgen:all": "ts-node src/cli.ts batch examples examples"
+    "testgen:all": "ts-node src/cli.ts batch examples examples",
+    "mutation": "ts-node scripts/mutation-check.ts tests/e2e generated",
+    "results": "ts-node scripts/summarize-results.ts"
   },
   "keywords": [
     "testing",
     "playwright",
     "react",
     "test-generation",
-    "ai",
-    "bob"
+    "static-analysis",
+    "ibm-bob"
   ],
   "author": "TestGenAI",
   "license": "MIT",
   "dependencies": {
-    "axios": "^1.6.0",
-    "dotenv": "^16.0.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },

@@ -3,12 +3,11 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { TestGenerator } from './test-generator';
-import { BobAgent } from './bob-agent';
 
 const args = process.argv.slice(2);
 
 async function main() {
-  console.log('\n🚀 TestGenAI - AI-Powered Test Generation for React Components\n');
+  console.log('\nTestGenAI - Playwright tests from React components + user stories\n');
   
   const command = args[0];
   
@@ -21,8 +20,6 @@ async function main() {
     await handleGenerate();
   } else if (command === 'batch') {
     await handleBatch();
-  } else if (command === 'health') {
-    await handleHealth();
   } else if (command === 'version' || command === '-v') {
     const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '../package.json'), 'utf-8'));
     console.log(`TestGenAI v${pkg.version}`);
@@ -105,21 +102,6 @@ async function handleBatch() {
   }
 }
 
-async function handleHealth() {
-  console.log('🔍 Checking Bob 2.0 API availability...\n');
-  const bobAgent = new BobAgent();
-  const available = await bobAgent.isAvailable();
-  
-  if (available) {
-    console.log('✅ Bob 2.0 API is available');
-    console.log('   Advanced test generation enabled\n');
-  } else {
-    console.log('⚠️  Bob 2.0 API is not configured');
-    console.log('   Using fallback test generation');
-    console.log('   Set BOB_API_KEY to enable advanced features\n');
-  }
-}
-
 function showHelp() {
   console.log(`
 Usage: testgen <command> [options]
@@ -127,22 +109,15 @@ Usage: testgen <command> [options]
 Commands:
   generate <component> <story> [output]   Generate tests for a single component
   batch [components] [stories] [output]   Generate tests in batch mode
-  health                                   Check Bob 2.0 API status
   version, -v                              Show version
   help, -h                                 Show this help
 
 Examples:
   testgen generate src/Button.tsx stories/Button.story.md
   testgen batch src/components stories tests/e2e
-  testgen health
 
 Environment Variables:
-  BOB_API_KEY                              IBM Bob 2.0 API key
-  BOB_API_BASE_URL                         Bob API endpoint (default: https://api.ibm.com/bob)
-  DEBUG                                    Enable debug logging
-
-Documentation:
-  https://github.com/yourusername/testgen-ai
+  TESTGEN_FIXTURES                         Harness fixtures file (default: harness/fixtures.tsx)
 `);
 }
 

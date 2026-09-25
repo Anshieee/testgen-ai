@@ -7,6 +7,7 @@ import {
   TestIdDefinition,
   InputDefinition
 } from './types';
+import { analyseJsx } from './jsx-analysis';
 
 export class ComponentParser {
   parseComponent(filePath: string): ComponentAnalysis {
@@ -14,15 +15,18 @@ export class ComponentParser {
     const name = this.extractComponentName(content, filePath);
     const props = this.extractProps(content, name);
 
+    const callbacks = props.filter(p => this.isCallback(p));
     return {
       name,
       path: filePath,
+      source: content,
+      jsx: analyseJsx(content, callbacks.map(c => c.name)),
       imports: this.extractImports(content),
       props,
       state: this.extractState(content),
       handlers: this.extractHandlers(content),
       testIds: this.extractTestIds(content),
-      callbacks: props.filter(p => this.isCallback(p)),
+      callbacks,
       ariaAttributes: this.extractAriaAttributes(content),
       inputs: this.extractInputs(content)
     };

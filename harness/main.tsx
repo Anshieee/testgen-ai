@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { fixtures } from './fixtures';
+import { fixtures, controlled } from './fixtures';
 
 import { Button } from '../examples/Button';
 import { Accordion } from '../examples/Accordion';
@@ -29,6 +29,7 @@ const registry: Record<string, React.ComponentType<any>> = {
 };
 
 window.__calls = [];
+(window as any).__props = {};
 
 const params = new URLSearchParams(window.location.search);
 const componentName = params.get('component') ?? '';
@@ -52,9 +53,40 @@ function Harness() {
       </div>
     );
   }
+  return <Controlled component={Component} initial={fixture.props} />;
+}
+
+/**
+ * Renders the component with fixture props. Callbacks listed in `controlled`
+ * update the props afterwards, the way a parent component would. The current
+ * props are exposed on window.__props so tests can compare rendered output
+ * against the exact values the component received.
+ */
+function Controlled({
+  component: C,
+  initial
+}: {
+  component: React.ComponentType<any>;
+  initial: Record<string, unknown>;
+}) {
+  const [overrides, setOverrides] = useState<Record<string, unknown>>({});
+  const props = useMemo(() => {
+    const merged: Record<string, unknown> = { ...initial, ...overrides };
+    const patches = controlled[componentName] ?? {};
+    for (const [cb, patch] of Object.entries(patches)) {
+      const original = merged[cb] as ((...a: unknown[]) => void) | undefined;
+      if (!original) continue;
+      merged[cb] = (...args: unknown[]) => {
+        original(...args);
+        setOverrides(o => ({ ...o, ...patch(...args) }));
+      };
+    }
+    return merged;
+  }, [initial, overrides]);
+  (window as any).__props = props;
   return (
     <div data-testid="harness-root">
-      <Component {...(fixture.props as any)} />
+      <C {...(props as any)} />
     </div>
   );
 }

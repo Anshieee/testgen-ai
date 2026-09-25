@@ -1,192 +1,389 @@
-import { ComponentAnalysis, TestIdDefinition, InputDefinition } from './types';
+import { ComponentAnalysis, PropDefinition } from './types';
+import { JsxElement, attrInner, isLiteralAttr } from './jsx-analysis';
+import { readFixtures, ComponentFixtures, VariantInfo } from './fixture-reader';
 
-// Importers: src/bob-agent.ts, src/test-generator.ts (calls synthesize())
-// Affected API: The variant field in SynthesizedAssertion now uses selectVariant()
-// Schema: ComponentAnalysis.name (string) contains component name like "Modal", "Dropdown"
+/**
+ * Turns one acceptance criterion into a Playwright test body.
+ *
+ * Every rule is grounded in facts recovered from the component source
+ * (src/jsx-analysis.ts) and the harness fixtures (src/fixture-reader.ts):
+ * which element fires which callback, which element reveals which, which
+ * prop an element renders, which class is applied on which condition.
+ *
+ * A rule only fires when it can assert the specific claim the criterion
+ * makes. When nothing applies the caller emits test.fixme(), so a criterion
+ * is never reported as covered by an assertion about something else.
+ */
 
 export interface SynthesizedAssertion {
   body: string;
   variant: string;
+  rule: string;
+  /** Lines that must run before the first page.goto (e.g. clock install). */
+  before: string[];
 }
 
-interface Rule {
-  name: string;
-  matches: (criterion: string, a: ComponentAnalysis) => boolean;
-  build: (criterion: string, a: ComponentAnalysis) => SynthesizedAssertion | null;
+/** Navigate to a variant and wait until the harness has mounted it. */
+export function gotoLines(component: string, variant: string): string[] {
+  return [
+    `await page.goto('/?component=${component}&variant=${variant}');`,
+    `await expect(page.locator('[data-testid="harness-root"]')).toBeAttached();`
+  ];
 }
 
-const L = (s: string) => s.toLowerCase();
+// ---------------------------------------------------------------------------
+// vocabulary
+// ---------------------------------------------------------------------------
 
-/**
- * Pick the right variant for a criterion. Components often have named variants
- * (empty, disabled, closed, dangerous) that test specific states.
- */
-function selectVariant(criterion: string, componentName: string): string {
-  const c = L(criterion);
+const SYNONYMS: Record<string, string> = {
+  previous: 'prev',
+  btn: 'button',
+  dialog: 'modal',
+  red: 'danger',
+  highlighted: 'highlight',
+  checkmark: 'check'
+};
 
-  // Modal variants
-  if (componentName === 'Modal') {
-    if (c.includes('hidden') || (c.includes('isopen') && c.includes('false'))) return 'closed';
-    if (c.includes('dangerous')) return 'dangerous';
+/** Words that carry no information about which element or behaviour. */
+const STOP = new Set(
+  (
+    'a an the is are be been being was were it its this that these those when while with without and or of to on in ' +
+    'at by for from as into via can could should will would must may has have had do does not no each all any ' +
+    'every some prop props properly proper correctly correct clearly gracefully available provided appropriate ' +
+    'support supports supported handle handles handled handling allow allows using use uses used based there ' +
+    'their them they e g eg ie etc new also only just then than so such both either one two data-testid'
+  ).split(' ')
+);
+
+function canon(word: string): string {
+  let w = word.toLowerCase().replace(/'s$/, '');
+  if (SYNONYMS[w]) return SYNONYMS[w];
+  if (w.length > 3) {
+    if (w.endsWith('ies')) w = w.slice(0, -3) + 'y';
+    else if (/(ses|xes|ches|shes)$/.test(w)) w = w.slice(0, -2);
+    else if (w.endsWith('s') && !/(ss|us|is)$/.test(w)) w = w.slice(0, -1);
   }
-
-  // General patterns
-  if (c.includes('empty') || c.includes('no data') || c.includes('no items')) return 'empty';
-  if (c.includes('disabled') || c.includes('disable')) return 'disabled';
-  if (c.includes('preselect') || c.includes('selected')) return 'preselected';
-  if (c.includes('multiple') && (componentName === 'FileUpload' || componentName === 'Stepper')) return 'multiple';
-  if (c.includes('middle') || c.includes('step 2')) return 'middle';
-  if (c.includes('last') || c.includes('final')) return 'last';
-  if (c.includes('loading')) return 'loading';
-
-  return 'default';
+  return SYNONYMS[w] ?? w;
 }
 
-// ---------------------------------------------------------------------------
-// selector helpers
-// ---------------------------------------------------------------------------
-
-function statics(a: ComponentAnalysis): string[] {
-  return a.testIds.filter(t => !t.dynamic).map(t => t.raw);
-}
-
-function dynamics(a: ComponentAnalysis): TestIdDefinition[] {
-  return a.testIds.filter(t => t.dynamic && t.prefix.length > 0);
-}
-
-/** Root wrapper: the shortest static id. */
-function rootId(a: ComponentAnalysis): string | null {
-  const s = statics(a);
-  if (!s.length) return null;
-  return s.reduce((sh, cur) => (cur.length < sh.length ? cur : sh));
-}
-
-function staticMatching(a: ComponentAnalysis, words: string[]): string | null {
-  for (const w of words) {
-    const hit = statics(a).find(s => L(s).includes(w));
-    if (hit) return hit;
-  }
-  return null;
-}
-
-function exact(id: string): string {
-  return `[data-testid="${id}"]`;
-}
-
-function prefixed(prefix: string): string {
-  return `[data-testid^="${prefix}"]`;
-}
-
-/**
- * Never click a disabled control. Stepper marks the current step's button
- * disabled, so an unfiltered .first() always resolved to a dead element.
- */
-function clickable(selector: string): string {
-  return `${selector}:not([disabled])`;
-}
-
-// ---------------------------------------------------------------------------
-// open-gating
-// ---------------------------------------------------------------------------
-
-/**
- * Some components hide most of their DOM behind a trigger: Dropdown renders
- * its menu, search box, options and empty state only while isOpen is true.
- * Asserting on those selectors without clicking the trigger first can never
- * pass. Detect that shape and return the trigger's testid.
- */
-function openTrigger(a: ComponentAnalysis): string | null {
-  const hasOpenState = a.state.some(s => /open|expand|visible|shown/i.test(s.name));
-  if (!hasOpenState) return null;
-  const trigger = statics(a).find(s => /-(button|btn|trigger|toggle)$/.test(L(s)));
-  return trigger ?? null;
-}
-
-/** Ids that exist only once the trigger has been activated. */
-function isGated(a: ComponentAnalysis, testId: string): boolean {
-  const trigger = openTrigger(a);
-  if (!trigger) return false;
-  const root = rootId(a);
-  if (testId === trigger || testId === root) return false;
-  // Always-rendered display slots (the selected value, a label) are not gated.
-  if (/value|label|display|placeholder/.test(L(testId))) return false;
-  return true;
-}
-
-function openPrelude(a: ComponentAnalysis, targetId: string): string[] {
-  const trigger = openTrigger(a);
-  if (!trigger || !isGated(a, targetId)) return [];
-  return [`await page.locator('${clickable(exact(trigger))}').click();`];
-}
-
-// ---------------------------------------------------------------------------
-// callback -> element affinity
-// ---------------------------------------------------------------------------
-
-/** onRowClick -> ["row","click"], onDelete -> ["delete"] */
-function callbackWords(name: string): string[] {
-  return name
-    .replace(/^on/, '')
-    .split(/(?=[A-Z])/)
-    .map(w => L(w))
+function splitWords(s: string): string[] {
+  return s
+    .replace(/\$\{[^}]*\}/g, ' ')
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .split(/[^A-Za-z0-9]+/)
     .filter(Boolean);
 }
 
-/**
- * Pick the element that actually triggers a given callback.
- *
- * Preference order matters: DataTable's onDelete criterion previously matched
- * the row-* prefix (because "row" was in a generic word list) and clicked a
- * row, which fires onRowClick, not onDelete.
- */
-function callbackTarget(a: ComponentAnalysis, cbName: string): string | null {
-  const words = callbackWords(cbName);
-  const dyn = dynamics(a);
+function words(s: string): string[] {
+  return [...new Set(splitWords(s).map(canon).filter(w => !STOP.has(w)))];
+}
 
-  // 1. dynamic id naming the callback AND looking like a button
-  for (const w of words) {
-    const hit = dyn.find(
-      t => L(t.prefix).includes(w) && /btn|button/.test(L(t.prefix))
+const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+const reEsc = (s: string) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+
+// ---------------------------------------------------------------------------
+// context
+// ---------------------------------------------------------------------------
+
+interface Ctx {
+  a: ComponentAnalysis;
+  raw: string;
+  c: string; // lower-case criterion
+  w: Set<string>;
+  els: JsxElement[];
+  fx: ComponentFixtures;
+  compWords: Set<string>;
+  stateNames: string[];
+}
+
+type Out = { variant: string; lines: string[]; before?: string[] } | null;
+
+function has(ctx: Ctx, re: RegExp): boolean {
+  return re.test(ctx.c);
+}
+
+// ---------------------------------------------------------------------------
+// elements: identity, selectors, scoring
+// ---------------------------------------------------------------------------
+
+function isDyn(el: JsxElement): boolean {
+  return !!el.testId && el.testId.dynamic;
+}
+
+function addressable(el: JsxElement): boolean {
+  if (el.testId) return el.testId.prefix.length > 0;
+  return isLiteralAttr(el.attrs.role);
+}
+
+function sel(ctx: Ctx, el: JsxElement): string {
+  if (el.testId && el.testId.prefix) {
+    if (!el.testId.dynamic) return `[data-testid="${el.testId.raw}"]`;
+    const p = el.testId.prefix;
+    // Exclude differently-tagged elements that share the prefix, e.g.
+    // "tab-list" when selecting tabs by "tab-", or "page-info" for "page-".
+    const clash = ctx.els.filter(
+      o => o !== el && o.testId && o.testId.prefix.startsWith(p) && o.tag !== el.tag && !o.testId.dynamic
     );
-    if (hit) return prefixed(hit.prefix);
+    const dynClash = ctx.els.filter(
+      o => o !== el && o.testId && o.testId.dynamic && o.testId.prefix.startsWith(p) && o.testId.prefix !== p
+    );
+    return (
+      `[data-testid^="${p}"]` +
+      clash.map(o => `:not([data-testid="${o.testId!.raw}"])`).join('') +
+      dynClash.map(o => `:not([data-testid^="${o.testId!.prefix}"])`).join('')
+    );
   }
-  // 2. static button naming the callback
-  const buttonIds = new Set(
-    a.inputs.filter(i => i.tag === 'button' || i.type === 'submit').map(i => i.testId)
-  );
-  for (const w of words) {
-    const hit = statics(a).find(s => L(s).includes(w) && buttonIds.has(s));
-    if (hit) return exact(hit);
+  return `[role="${attrInner(el.attrs.role)}"]`;
+}
+
+function loc(ctx: Ctx, el: JsxElement, pick: 'first' | 'all' | number = 'first'): string {
+  const base = `page.locator('${sel(ctx, el)}')`;
+  if (!isDyn(el) || pick === 'all') return base;
+  return pick === 'first' ? `${base}.first()` : `${base}.nth(${pick})`;
+}
+
+function inputType(el: JsxElement): string {
+  return el.tag === 'input' ? attrInner(el.attrs.type) || 'text' : '';
+}
+
+function elTokens(el: JsxElement): { id: Set<string>; extra: Set<string> } {
+  const id = new Set<string>();
+  const extra = new Set<string>();
+  if (el.testId) splitWords(el.testId.dynamic ? el.testId.prefix : el.testId.raw).forEach(w => id.add(canon(w)));
+  const t = inputType(el);
+  if (el.tag === 'button' || t === 'submit') extra.add('button');
+  if (t) {
+    extra.add('input');
+    extra.add(canon(t));
   }
-  // 3. any dynamic button
-  const anyBtn = dyn.find(t => /btn|button/.test(L(t.prefix)));
-  if (anyBtn) return prefixed(anyBtn.prefix);
-  // 4. any static button
-  const anyStaticBtn = statics(a).find(s => buttonIds.has(s));
-  if (anyStaticBtn) return exact(anyStaticBtn);
-  // 5. dynamic id naming the callback at all
-  for (const w of words) {
-    const hit = dyn.find(t => L(t.prefix).includes(w));
-    if (hit) return prefixed(hit.prefix);
+  if (t === 'checkbox') extra.add('checkbox');
+  if (/^h[1-6]$/.test(el.tag)) extra.add('title');
+  if (el.tag === 'form') extra.add('form');
+  if (isLiteralAttr(el.attrs.role)) extra.add(canon(attrInner(el.attrs.role)));
+  if (isLiteralAttr(el.attrs['aria-label'])) splitWords(attrInner(el.attrs['aria-label'])).forEach(w => extra.add(canon(w)));
+  el.ownText.forEach(s => splitWords(s).forEach(w => extra.add(canon(w))));
+  if (isLiteralAttr(el.attrs.className)) splitWords(attrInner(el.attrs.className)).forEach(w => extra.add(canon(w)));
+  if (el.attrs.className && !isLiteralAttr(el.attrs.className)) {
+    const lit = attrInner(el.attrs.className).match(/^`([\w\s-]+)/);
+    if (lit) splitWords(lit[1]).forEach(w => extra.add(canon(w)));
   }
-  // 6. first dynamic collection member (Dropdown's options)
-  if (dyn.length) return prefixed(dyn[0].prefix);
+  if (el.ownText.some(s => s.includes('×'))) extra.add('close');
+  if (el.map) id.add(canon(el.map.item));
+  return { id, extra };
+}
+
+function score(ctx: Ctx, el: JsxElement, ws: Set<string> = ctx.w): number {
+  const { id, extra } = elTokens(el);
+  let s = 0;
+  let hits = 0;
+  for (const w of ws) {
+    if (id.has(w)) {
+      s += ctx.compWords.has(w) && id.size > 1 ? 0.5 : 2;
+      hits++;
+    } else if (extra.has(w)) s += 1;
+  }
+  if (s > 0) {
+    s -= 0.25 * Math.max(0, id.size - hits);
+    if (unreachable(ctx, el)) s -= 1.5;
+  }
+  return s;
+}
+
+/** Rendered only under a derived condition no interaction controls. */
+function unreachable(ctx: Ctx, el: JsxElement): boolean {
+  return el.conditions.length > 0 && !gatingStates(ctx, el).length && !el.conditions.every(c => propNames(ctx).some(p => refs(c, p)));
+}
+
+const PURPOSE = /^(true|false|variant|mode|toggle|click|clicking|interaction|render|display|show|visible|present|contain|appear|include|text|component|clickable|navigation|accessibility|accessible|customizable|customisable|customize|customise|custom|value|provided|work|state)$/;
+
+function withAncestors(ctx: Ctx, els: JsxElement[]): JsxElement[] {
+  const out = new Set<JsxElement>();
+  for (const e of els) {
+    let cur: JsxElement | null = e;
+    while (cur) {
+      out.add(cur);
+      cur = cur.parent !== null ? ctx.els[cur.parent] : null;
+    }
+  }
+  return [...out];
+}
+
+/** Criterion words not explained by the chosen elements, props or callbacks. */
+function uncovered(ctx: Ctx, chosen: JsxElement[], extraWords: string[] = []): string[] {
+  const covered = new Set<string>(extraWords.map(canon));
+  chosen.forEach(e => {
+    const { id, extra } = elTokens(e);
+    id.forEach(x => covered.add(x));
+    extra.forEach(x => covered.add(x));
+  });
+  ctx.a.props.forEach(p => splitWords(p.name).forEach(w => covered.add(canon(w))));
+  return [...ctx.w].filter(w => !covered.has(w) && !ctx.compWords.has(w) && !PURPOSE.test(w) && !/^\d+$/.test(w));
+}
+
+function best(ctx: Ctx, pool: JsxElement[], min = 2, ws: Set<string> = ctx.w): JsxElement | null {
+  let top: JsxElement | null = null;
+  let topScore = min - 0.001;
+  for (const el of pool) {
+    if (!addressable(el)) continue;
+    const s = score(ctx, el, ws);
+    if (s > topScore) {
+      top = el;
+      topScore = s;
+    }
+  }
+  return top;
+}
+
+function allMatching(ctx: Ctx, pool: JsxElement[], min = 2): JsxElement[] {
+  return pool.filter(el => addressable(el) && score(ctx, el) >= min);
+}
+
+function propNames(ctx: Ctx): string[] {
+  return ctx.a.props.map(p => p.name);
+}
+
+/** Props the criterion names, exactly ("title prop") or by words ("total pages"). */
+function mentionedProps(ctx: Ctx): string[] {
+  return propNames(ctx).filter(p => {
+    if (new RegExp(`\\b${reEsc(p.toLowerCase())}\\b`).test(ctx.c)) return true;
+    const parts = splitWords(p).map(x => canon(x));
+    if (parts.length < 2) return false;
+    const cw = splitWords(ctx.c).map(canon);
+    const same = (a: string, b: string) => a === b || (b.length > 3 && a.startsWith(b) && a.length - b.length <= 3);
+    for (let i = 0; i + parts.length <= cw.length; i++) {
+      if (parts.every((x, k) => same(cw[i + k], x))) return true;
+    }
+    // "filtering by status prop" for filterStatus
+    if (/\bprop\b/.test(ctx.c) && parts.every(x => cw.some(w => same(w, x)))) return true;
+    return false;
+  });
+}
+
+function mentionedCallbacks(ctx: Ctx): string[] {
+  return ctx.a.callbacks.map(c => c.name).filter(n => ctx.c.includes(n.toLowerCase()));
+}
+
+function refs(expr: string, name: string): boolean {
+  return new RegExp(`(^|[^\\w.])${reEsc(name)}\\b`).test(expr);
+}
+
+// ---------------------------------------------------------------------------
+// fixtures / variants
+// ---------------------------------------------------------------------------
+
+function variants(ctx: Ctx): VariantInfo[] {
+  return ctx.fx.variants.length ? ctx.fx.variants : [{ name: 'default', props: {} }];
+}
+
+function variantWith(ctx: Ctx, prop: string, pred: (v: string) => boolean = v => v !== 'false'): string | null {
+  const vs = variants(ctx);
+  const ordered = [...vs.filter(v => v.name === 'default'), ...vs.filter(v => v.name !== 'default')];
+  const hit = ordered.find(v => v.props[prop] !== undefined && v.props[prop] !== 'spy' && pred(v.props[prop]));
+  return hit ? hit.name : null;
+}
+
+function variantWithout(ctx: Ctx, prop: string): string | null {
+  const vs = variants(ctx);
+  const ordered = [...vs.filter(v => v.name === 'default'), ...vs.filter(v => v.name !== 'default')];
+  const hit = ordered.find(v => v.props[prop] === undefined || v.props[prop] === 'false');
+  return hit ? hit.name : null;
+}
+
+function literalOf(ctx: Ctx, variant: string, prop: string): string | null {
+  const v = variants(ctx).find(x => x.name === variant)?.props[prop];
+  if (!v || v === 'spy' || v === 'expr') return null;
+  return v.replace(/^['"]|['"]$/g, '');
+}
+
+/** A variant named by a word of the criterion ("last page" -> 'last'). */
+function variantByWord(ctx: Ctx): string | null {
+  for (const v of variants(ctx)) {
+    if (v.name === 'default') continue;
+    const n = canon(v.name);
+    for (const w of ctx.w) {
+      if (w === n || (w.length > 3 && n.startsWith(w)) || (n.length > 3 && w.startsWith(n))) return v.name;
+    }
+  }
   return null;
 }
 
-function targetIdOf(selector: string): string {
-  const m = selector.match(/data-testid\^?="([^"]+)"/);
-  return m ? m[1] : '';
+function variantExists(ctx: Ctx, name: string): boolean {
+  return variants(ctx).some(v => v.name === name);
+}
+
+function route(ctx: Ctx, variant: string): string {
+  return `/?component=${ctx.a.name}&variant=${variant}`;
+}
+
+function goto(ctx: Ctx, variant: string): string {
+  return gotoLines(ctx.a.name, variant).join('\n');
 }
 
 // ---------------------------------------------------------------------------
-// form filling
+// gating: which elements need an interaction before they exist
 // ---------------------------------------------------------------------------
 
-const FILLABLE = ['text', 'email', 'password', 'search', 'tel', 'url', 'number'];
+function gatingStates(ctx: Ctx, el: JsxElement): string[] {
+  return ctx.stateNames.filter(s => el.conditions.some(c => refs(c, s)));
+}
 
-function fillableInputs(a: ComponentAnalysis): InputDefinition[] {
-  return a.inputs.filter(i => i.tag === 'input' && FILLABLE.includes(i.type));
+interface Trigger {
+  el: JsxElement;
+  action: 'click' | 'hover';
+  state: string;
+}
+
+function triggerFor(ctx: Ctx, el: JsxElement): Trigger | null {
+  for (const state of gatingStates(ctx, el)) {
+    const setter = ctx.a.jsx.setters[state];
+    for (const [ev, action] of [
+      ['onClick', 'click'],
+      ['onMouseEnter', 'hover']
+    ] as const) {
+      const cands = ctx.els.filter(
+        t => t !== el && addressable(t) && t.events[ev]?.setters.includes(setter) && !gatingStates(ctx, t).includes(state)
+      );
+      const sameMap = cands.find(t => el.map && t.map && t.map.source === el.map.source);
+      const pick = sameMap ?? cands[0];
+      if (pick) return { el: pick, action, state };
+    }
+  }
+  return null;
+}
+
+/**
+ * Lines that make `el` present. Returns null when it is gated by component
+ * state that no addressable element can change (e.g. an error message only
+ * shown after validation, which rules handle explicitly).
+ */
+function reveal(ctx: Ctx, el: JsxElement, depth = 0): string[] | null {
+  if (depth > 3) return null;
+  const states = gatingStates(ctx, el);
+  if (!states.length) return [];
+  const t = triggerFor(ctx, el);
+  if (!t) return null;
+  const pre = reveal(ctx, t.el, depth + 1);
+  if (pre === null) return null;
+  const target = isDyn(t.el) ? `${loc(ctx, t.el, 'all')}.first()` : loc(ctx, t.el);
+  return [...pre, `await ${target}.${t.action}();`];
+}
+
+// ---------------------------------------------------------------------------
+// shared snippets
+// ---------------------------------------------------------------------------
+
+function calledLine(cb: string, negate = false): string {
+  return `expect(await callNames(page)).${negate ? 'not.' : ''}toContain('${cb}');`;
+}
+
+function firesOf(el: JsxElement): string[] {
+  return [...new Set(Object.values(el.events).flatMap(e => e.callbacks))];
+}
+
+function cbParamIsPrimitive(p: PropDefinition | undefined): boolean {
+  if (!p) return false;
+  const m = p.type.match(/^\s*\(\s*\w+\s*\??\s*:\s*([\w\[\]]+)/);
+  return !!m && /^(string|number|boolean)$/.test(m[1]);
 }
 
 function sampleValue(type: string): string {
@@ -197,377 +394,1662 @@ function sampleValue(type: string): string {
       return 'Passw0rd123!';
     case 'number':
       return '1';
-    case 'tel':
-      return '5551234567';
-    case 'url':
-      return 'https://example.com';
     default:
       return 'test value';
   }
 }
 
-function submitButton(a: ComponentAnalysis): string | null {
-  const s = a.inputs.find(i => i.type === 'submit');
-  if (s) return s.testId;
-  return staticMatching(a, ['submit']);
+function fileSpec(name: string, bytes: number): string {
+  return `{ name: '${name}', mimeType: 'text/plain', buffer: Buffer.alloc(${bytes}, 'a') }`;
 }
 
-function hasVariant(a: ComponentAnalysis, name: string): boolean {
-  const known: Record<string, string[]> = {
-    Button: ['default', 'disabled', 'secondary'],
-    Accordion: ['default', 'multiple', 'empty'],
-    Dropdown: ['default', 'disabled', 'preselected', 'empty'],
-    Stepper: ['default', 'middle', 'last', 'locked'],
-    DataTable: ['default', 'empty', 'filtered'],
-    Modal: ['default', 'closed', 'dangerous'],
-    Tabs: ['default', 'second'],
-    LoginForm: ['default', 'loading'],
-    FileUpload: ['default', 'multiple'],
-    Pagination: ['default', 'middle', 'last'],
-    Tooltip: ['default', 'bottom']
+/**
+ * Messages a component can put in its error element, read from the source:
+ * setError('Multiple files not allowed'), setError(`File size exceeds ${maxSize} bytes`).
+ * Returned as a JS expression producing the expected text.
+ */
+function errorMessage(ctx: Ctx, errorEl: JsxElement, hints: RegExp): string | null {
+  const state = ctx.stateNames.find(st => errorEl.ownInterpolations.includes(st));
+  const setter = state ? ctx.a.jsx.setters[state] : null;
+  if (!setter) return null;
+  const re = new RegExp(`${setter}\\(\\s*(['\`])((?:(?!\\1).)+)\\1\\s*\\)`, 'g');
+  for (const m of ctx.a.source.matchAll(re)) {
+    const text = m[2];
+    if (!hints.test(text.toLowerCase())) continue;
+    if (m[1] === "'") return `'${esc(text)}'`;
+    // template literal: only plain props may be interpolated
+    const exprs = [...text.matchAll(/\$\{(\w+)\}/g)].map(x => x[1]);
+    if (!exprs.every(e => propNames(ctx).includes(e))) return null;
+    return '`' + text.replace(/\$\{(\w+)\}/g, (_, e) => `\${await prop(page, '${e}')}`) + '`';
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// rules
+// ---------------------------------------------------------------------------
+
+type RuleFn = (ctx: Ctx) => Out;
+const rules: [string, RuleFn][] = [];
+const rule = (name: string, fn: RuleFn) => rules.push([name, fn]);
+
+// --- prop-driven visibility of the whole component ----------------------------
+rule('render-when-prop', ctx => {
+  const m = ctx.c.match(/\b(hidden|visible|shown|rendered|displayed)\b.*\bwhen (\w+)(?: prop)? is (true|false)\b/);
+  if (!m) return null;
+  const prop = propNames(ctx).find(p => p.toLowerCase() === m[2]);
+  const early = ctx.a.jsx.earlyReturnNull;
+  if (!prop || !early || !refs(early, prop)) return null;
+  const variant = variantWith(ctx, prop, v => v === m[3]);
+  if (!variant) return null;
+  const hidden = m[1] === 'hidden';
+  const root = ctx.els.find(addressable);
+  if (!root) return null;
+  return {
+    variant,
+    lines: hidden
+      ? [
+          `// ${ctx.a.name} returns null when ${early}: nothing may be rendered.`,
+          `await expect(page.locator('[data-testid="harness-root"]')).toBeEmpty();`
+        ]
+      : [`await expect(${loc(ctx, root)}).toBeVisible();`]
   };
-  return (known[a.name] ?? ['default']).includes(name);
+});
+
+// --- uniqueness of dynamic ids ------------------------------------------------
+rule('unique-testids', ctx => {
+  if (!has(ctx, /unique data-testid|each .*unique|unique .*testid/)) return null;
+  const pool = ctx.els.filter(e => isDyn(e) && e.map);
+  const el = best(ctx, pool, 0.5) ?? pool[0];
+  if (!el) return null;
+  const pre = reveal(ctx, el);
+  if (pre === null) return null;
+  return {
+    variant: 'default',
+    lines: [
+      ...pre,
+      `const ids = await ${loc(ctx, el, 'all')}.evaluateAll(els => els.map(e => e.getAttribute('data-testid')));`,
+      `expect(ids.length).toBeGreaterThan(1);`,
+      `expect(new Set(ids).size).toBe(ids.length);`
+    ]
+  };
+});
+
+// --- keyboard activation of a disclosure --------------------------------------
+rule('keyboard-toggle', ctx => {
+  if (!has(ctx, /keyboard|\benter\b|\bspace\b/)) return null;
+  const pair = togglePair(ctx);
+  if (!pair || pair.trigger.tag !== 'button' || pair.action !== 'click') return null;
+  const t = loc(ctx, pair.trigger);
+  const p = `${loc(ctx, pair.panel, 'all')}`;
+  return {
+    variant: 'default',
+    lines: [
+      `await ${t}.focus();`,
+      `await page.keyboard.press('Enter');`,
+      `await expect(${p}.first()).toBeVisible();`,
+      `await page.keyboard.press('Space');`,
+      `await expect(${p}).toHaveCount(0);`
+    ]
+  };
+});
+
+// --- table columns ------------------------------------------------------------
+rule('columns', ctx => {
+  const m = ctx.raw.match(/columns?\s*:\s*(.+)$/i);
+  if (!m) return null;
+  const items = m[1].split(/,|\band\b/).map(s => s.trim()).filter(Boolean);
+  const lines: string[] = [];
+  for (const item of items) {
+    const iw = new Set(words(item));
+    const header = ctx.els.find(e => e.tag === 'th' && e.ownText.some(t => iw.has(canon(splitWords(t)[0] ?? ''))));
+    if (header) {
+      const name = header.ownText[0];
+      lines.push(`await expect(page.getByRole('columnheader', { name: '${esc(name)}' })).toBeVisible();`);
+      continue;
+    }
+    const inHeader = ctx.els.filter(e => {
+      let p = e.parent;
+      while (p !== null) {
+        if (ctx.els[p].tag === 'th') return true;
+        p = ctx.els[p].parent;
+      }
+      return false;
+    });
+    const el = best(ctx, inHeader, 1, iw);
+    if (!el) return null;
+    lines.push(`await expect(${loc(ctx, el)}).toBeVisible();`);
+  }
+  return lines.length ? { variant: 'default', lines } : null;
+});
+
+// --- quoted text ------------------------------------------------------------------
+rule('quoted-text', ctx => {
+  const q = ctx.raw.match(/"([^"]+)"/);
+  if (!q || /[\w-]+="[^"]*"$/.test(ctx.raw.slice(0, (q.index ?? 0) + q[0].length).trim())) return null;
+  if (/=\s*$/.test(ctx.raw.slice(0, q.index))) return null;
+  const quote = q[1];
+  const qTok = quote.split(/\s+/);
+  const isWild = (t: string) => /^\d+$/.test(t) || /^[A-Z]$/.test(t);
+
+  for (const el of ctx.els) {
+    if (!addressable(el)) continue;
+    // Rebuild the element's own template: literal words and {expr} slots.
+    const tmpl: { lit?: string; expr?: string }[] = [];
+    el.ownText.forEach(t => t.split(/\s+/).forEach(w => tmpl.push({ lit: w })));
+    el.ownInterpolations.forEach(e => tmpl.push({ expr: e }));
+    if (!tmpl.length) continue;
+    const lits = tmpl.filter(t => t.lit).map(t => t.lit!.toLowerCase());
+    const exprs = tmpl.filter(t => t.expr).map(t => t.expr!);
+    const qLits = qTok.filter(t => !isWild(t)).map(t => t.toLowerCase());
+    const qWild = qTok.filter(isWild).length;
+    if (qLits.join(' ') !== lits.join(' ') || qWild !== exprs.length) continue;
+
+    const variant = variantByWord(ctx) ?? 'default';
+    if (unreachable(ctx, el) && variant === 'default') continue;
+    const pre = reveal(ctx, el);
+    if (pre === null) return null;
+    if (!exprs.length) {
+      return { variant, lines: [...pre, `await expect(${loc(ctx, el)}).toHaveText('${esc(quote)}');`] };
+    }
+    // Interpolations that are plain props: compare with the exact values.
+    const props = propNames(ctx);
+    if (exprs.every(e => props.includes(e))) {
+      const order = qTok.map(t => (isWild(t) ? null : t));
+      let k = 0;
+      const parts = order.map(t => (t === null ? `\${${exprs[k++]}}` : t));
+      return {
+        variant,
+        lines: [
+          ...pre,
+          ...exprs.map(e => `const ${e} = await prop(page, '${e}');`),
+          `await expect(${loc(ctx, el)}).toHaveText(\`${parts.join(' ')}\`);`
+        ]
+      };
+    }
+    // Derived numbers ("Step {currentIndex + 1} of {steps.length}"): check
+    // them against the rendered collection they describe.
+    const marked = markedCollection(ctx);
+    const lines = [...pre];
+    const values: string[] = [];
+    for (const e of exprs) {
+      const lenOf = e.match(/^(\w+)\.length$/);
+      const coll = lenOf ? ctx.els.find(x => x.map?.source === lenOf[1] && addressable(x) && isDyn(x)) : null;
+      if (coll) {
+        lines.push(`const total = await ${loc(ctx, coll, 'all')}.count();`);
+        values.push('${total}');
+      } else if (/current|index/i.test(e) && marked) {
+        lines.push(
+          `const position = (await markedIndex(page, '${sel(ctx, marked.el)}', '${marked.attr}'${marked.value ? `, '${marked.value}'` : ''})) + 1;`
+        );
+        values.push('${position}');
+      } else return null;
+    }
+    let k = 0;
+    const text = qTok.map(t => (isWild(t) ? values[k++] : t)).join(' ');
+    lines.push(`await expect(${loc(ctx, el)}).toHaveText(\`${text}\`);`);
+    return { variant, lines };
+  }
+  return null;
+});
+
+// --- file upload ----------------------------------------------------------------
+function fileParts(ctx: Ctx) {
+  const input = ctx.els.find(e => inputType(e) === 'file' && addressable(e));
+  if (!input) return null;
+  const onChange = input.events.onChange;
+  const error = ctx.els.find(e => addressable(e) && !isDyn(e) && elTokens(e).id.has('error'));
+  const item = ctx.els.find(e => isDyn(e) && e.map && e.tag === 'li') ?? ctx.els.find(e => isDyn(e) && e.map && !e.events.onClick);
+  const list = ctx.els.find(e => addressable(e) && !isDyn(e) && elTokens(e).id.has('list'));
+  const remove = ctx.els.find(e => isDyn(e) && e.events.onClick && elTokens(e).id.has('remove'));
+  const zone = ctx.els.find(e => e.events.onDrop && addressable(e));
+  const cbs = onChange?.callbacks ?? [];
+  const errorCb = cbs.find(c => /error/i.test(c)) ?? null;
+  const okCb = cbs.find(c => !/error/i.test(c)) ?? null;
+  const inp = loc(ctx, input);
+  const upload = (...files: string[]) => `await ${inp}.setInputFiles([${files.join(', ')}]);`;
+  // A single-file input cannot receive two files from a user, but a drop
+  // zone can: that is the only real path to the "multiple not allowed" branch.
+  const dropTwo = zone
+    ? [
+        `const twoFiles = await page.evaluateHandle(() => {`,
+        `  const dt = new DataTransfer();`,
+        `  dt.items.add(new File(['one'], 'one.txt', { type: 'text/plain' }));`,
+        `  dt.items.add(new File(['two'], 'two.txt', { type: 'text/plain' }));`,
+        `  return dt;`,
+        `});`,
+        `await ${loc(ctx, zone)}.dispatchEvent('drop', { dataTransfer: twoFiles });`
+      ]
+    : null;
+  return { input, error, item, list, remove, zone, errorCb, okCb, upload, dropTwo };
 }
 
-// ---------------------------------------------------------------------------
-// rules, most specific first
-// ---------------------------------------------------------------------------
+rule('file-upload', ctx => {
+  const f = fileParts(ctx);
+  if (!f) return null;
+  const { error, item, list, remove, zone, errorCb, okCb, upload, dropTwo } = f;
+  const itemCount = (n: number) => (item ? [`await expect(${loc(ctx, item, 'all')}).toHaveCount(${n});`] : []);
 
-const rules: Rule[] = [
-  {
-    name: 'file-upload',
-    matches: (c, a) =>
-      /file|upload|attach/.test(L(c)) && a.inputs.some(i => i.type === 'file'),
-    build: (c, a) => {
-      const fileInput = a.inputs.find(i => i.type === 'file')!;
-      const cb = a.callbacks.find(x => L(c).includes(L(x.name))) ?? a.callbacks[0];
-      const lines = [
-        `await page.locator('${exact(fileInput.testId)}').setInputFiles({`,
-        `      name: 'example.txt',`,
-        `      mimeType: 'text/plain',`,
-        `      buffer: Buffer.from('example contents')`,
-        `    });`
-      ];
-      if (cb && /upload|onupload/.test(L(c))) {
-        lines.push(`expect(await callNames(page)).toContain('${cb.name}');`);
-      } else {
-        const list = staticMatching(a, ['list', 'item']);
-        lines.push(
-          list
-            ? `await expect(page.locator('${exact(list)}')).toBeVisible();`
-            : `await expect(page.locator('${exact(fileInput.testId)}')).toBeAttached();`
-        );
-      }
-      return { variant: 'default', body: lines.join('\n    ') };
+  if (zone && has(ctx, /drag(ging)? over|visual feedback|while dragging/)) {
+    const cls = zone.classLiterals.find(l => ctx.stateNames.some(s => refs(l.cond, s)));
+    if (!cls) return null;
+    return {
+      variant: 'default',
+      lines: [
+        `const dataTransfer = await page.evaluateHandle(() => new DataTransfer());`,
+        `await ${loc(ctx, zone)}.dispatchEvent('dragover', { dataTransfer });`,
+        `await expect(${loc(ctx, zone)}).toHaveClass(/\\b${reEsc(cls.cls)}\\b/);`
+      ]
+    };
+  }
+  if (zone && has(ctx, /\bdrag|\bdrop/) && !has(ctx, /picker|click|dialog|chooser/)) {
+    const lines = [
+      `const dataTransfer = await page.evaluateHandle(() => {`,
+      `  const dt = new DataTransfer();`,
+      `  dt.items.add(new File(['hello'], 'dropped.txt', { type: 'text/plain' }));`,
+      `  return dt;`,
+      `});`,
+      `await ${loc(ctx, zone)}.dispatchEvent('drop', { dataTransfer });`
+    ];
+    if (list) lines.push(`await expect(${loc(ctx, list)}).toContainText('dropped.txt');`);
+    const dropCb = zone.events.onDrop.callbacks.find(c => !/error/i.test(c));
+    if (dropCb) lines.push(calledLine(dropCb));
+    return { variant: 'default', lines };
+  }
+  if (zone && has(ctx, /picker|file dialog|file chooser|opens? .*file/)) {
+    return {
+      variant: 'default',
+      lines: [
+        `const chooser = page.waitForEvent('filechooser', { timeout: 3000 });`,
+        `await ${loc(ctx, zone)}.click();`,
+        `await chooser;`
+      ]
+    };
+  }
+  if (remove && item && has(ctx, /\b(deletes?|removes?)\b.*\b(file|selection|item|list)\b/) && !has(ctx, /\bshows?\b/)) {
+    return {
+      variant: 'default',
+      lines: [
+        upload(fileSpec('example.txt', 16)),
+        ...itemCount(1),
+        `await ${loc(ctx, remove)}.click();`,
+        ...itemCount(0)
+      ]
+    };
+  }
+  if (has(ctx, /max ?size|too large|file size|exceeds/)) {
+    const variant = variantWith(ctx, 'maxSize', v => /^\d+$/.test(v));
+    if (!variant) return null;
+    const max = Number(literalOf(ctx, variant, 'maxSize'));
+    const lines = [`// maxSize=${max}: one byte over is rejected`, upload(fileSpec('too-big.txt', max + 1))];
+    if (error) {
+      const msg = errorMessage(ctx, error, /size|exceed|large/);
+      lines.push(msg ? `await expect(${loc(ctx, error)}).toHaveText(${msg});` : `await expect(${loc(ctx, error)}).toBeVisible();`);
     }
-  },
+    if (errorCb) lines.push(calledLine(errorCb));
+    if (okCb) lines.push(calledLine(okCb, true));
+    lines.push(...itemCount(0));
+    if (has(ctx, /validat/) && okCb) {
+      lines.push(`// exactly maxSize is accepted`, upload(fileSpec('fits.txt', max)), calledLine(okCb), ...itemCount(1));
+    }
+    return { variant, lines };
+  }
+  if (has(ctx, /multiple/) && has(ctx, /not allowed|error|reject/)) {
+    const variant = variantWithout(ctx, 'multiple');
+    if (!variant || !error || !dropTwo) return null;
+    const msg = errorMessage(ctx, error, /multiple/);
+    return {
+      variant,
+      lines: [
+        ...dropTwo,
+        msg ? `await expect(${loc(ctx, error)}).toHaveText(${msg});` : `await expect(${loc(ctx, error)}).toBeVisible();`,
+        ...itemCount(0)
+      ]
+    };
+  }
+  if (has(ctx, /multiple/)) {
+    const on = variantWith(ctx, 'multiple', v => v === 'true');
+    const off = variantWithout(ctx, 'multiple');
+    if (!on || !off || !item || !dropTwo) return null;
+    return {
+      variant: on,
+      lines: [
+        `// multiple=true: both files are accepted`,
+        upload(fileSpec('one.txt', 8), fileSpec('two.txt', 8)),
+        ...itemCount(2),
+        `// multiple unset: the browser only lets a user pick one file, and`,
+        `// two dropped files are rejected`,
+        goto(ctx, off),
+        `expect(await ${loc(ctx, f.input)}.getAttribute('multiple')).toBeNull();`,
+        ...dropTwo,
+        ...itemCount(0)
+      ]
+    };
+  }
+  if (has(ctx, /\baccept\b/)) {
+    const variant = variantWith(ctx, 'accept');
+    if (!variant || !refs(f.input.attrs.accept ?? '', 'accept')) return null;
+    return {
+      variant,
+      lines: [
+        `// Type filtering is delegated to the browser through the accept attribute.`,
+        `await expect(${loc(ctx, f.input)}).toHaveAttribute('accept', await prop<string>(page, 'accept'));`
+      ]
+    };
+  }
+  if (error && has(ctx, /error.*clear|clear.*error/)) {
+    const variant = variantWithout(ctx, 'multiple');
+    if (!variant || !dropTwo) return null;
+    return {
+      variant,
+      lines: [
+        ...dropTwo,
+        `await expect(${loc(ctx, error)}).toBeVisible();`,
+        upload(fileSpec('valid.txt', 8)),
+        `await expect(${loc(ctx, error)}).toHaveCount(0);`,
+        ...itemCount(1)
+      ]
+    };
+  }
+  if (errorCb && has(ctx, new RegExp(`${errorCb.toLowerCase()}|error callback`)) && has(ctx, /validat|fail|invalid/)) {
+    const variant = variantWithout(ctx, 'multiple');
+    if (!variant || !dropTwo) return null;
+    return {
+      variant,
+      lines: [...dropTwo, calledLine(errorCb), ...(okCb ? [calledLine(okCb, true)] : [])]
+    };
+  }
+  if (has(ctx, /\bempty\b/)) {
+    return {
+      variant: 'default',
+      lines: [
+        `await ${loc(ctx, f.input)}.setInputFiles([]);`,
+        ...(zone ? [`await expect(${loc(ctx, zone)}).toBeVisible();`] : []),
+        ...(error ? [`await expect(${loc(ctx, error)}).toHaveCount(0);`] : []),
+        ...(list ? [`await expect(${loc(ctx, list)}).toHaveCount(0);`] : [])
+      ]
+    };
+  }
+  if (okCb && ctx.c.includes(okCb.toLowerCase())) {
+    return { variant: 'default', lines: [upload(fileSpec('example.txt', 16)), calledLine(okCb)] };
+  }
+  if (item && has(ctx, /\blist\b|\bname\b|display|\bshows?\b/)) {
+    const lines = [upload(fileSpec('example.txt', 16)), ...itemCount(1), `await expect(${loc(ctx, item)}).toContainText('example.txt');`];
+    if (list) lines.unshift();
+    if (remove && has(ctx, /remove/)) lines.push(`await expect(${loc(ctx, remove)}).toBeVisible();`);
+    return { variant: 'default', lines };
+  }
+  return null;
+});
 
-  {
-    name: 'fill-then-submit',
-    matches: (c, a) =>
-      /submit|credential|valid input|log ?in|sign ?in/.test(L(c)) &&
-      fillableInputs(a).length > 0 &&
-      !!submitButton(a),
-    build: (c, a) => {
-      const btn = submitButton(a)!;
-      const cb = a.callbacks.find(x => L(c).includes(L(x.name))) ?? a.callbacks[0];
-      const lines = fillableInputs(a).map(
-        i => `await page.locator('${exact(i.testId)}').fill('${sampleValue(i.type)}');`
+// --- forms ----------------------------------------------------------------------
+function formParts(ctx: Ctx) {
+  const form = ctx.els.find(e => e.tag === 'form' && e.events.onSubmit);
+  if (!form) return null;
+  const inputs = ctx.els.filter(e => addressable(e) && ['text', 'email', 'password', 'search', 'tel', 'number'].includes(inputType(e)));
+  const submit = ctx.els.find(e => addressable(e) && (attrInner(e.attrs.type) === 'submit'));
+  if (!inputs.length || !submit) return null;
+  const cb = form.events.onSubmit.callbacks[0] ?? null;
+  const error = ctx.els.find(e => addressable(e) && !isDyn(e) && elTokens(e).id.has('error'));
+  const fill = (override: Record<number, string> = {}) =>
+    inputs.map((e, i) => `await ${loc(ctx, e)}.fill('${esc(override[i] ?? sampleValue(inputType(e)))}');`);
+  const submitLine = `await ${loc(ctx, submit)}.click();`;
+  return { form, inputs, submit, cb, error, fill, submitLine };
+}
+
+rule('form', ctx => {
+  const f = formParts(ctx);
+  if (!f) return null;
+  const { inputs, submit, cb, error, fill, submitLine } = f;
+
+  if (has(ctx, /loading|during submission|while submitting|submitting/)) {
+    const loadingProp = propNames(ctx).find(p => /loading|submitting|busy/i.test(p));
+    const variant = loadingProp ? variantWith(ctx, loadingProp, v => v === 'true') : null;
+    if (!variant || !loadingProp) return null;
+    const lines = [...inputs, submit].map(e => `await expect(${loc(ctx, e)}).toBeDisabled();`);
+    const label = submit.ownInterpolations.find(e => refs(e, loadingProp));
+    const lit = label?.match(/\?\s*'([^']+)'/);
+    if (lit && has(ctx, /state|text|label|shows?/)) lines.push(`await expect(${loc(ctx, submit)}).toHaveText('${esc(lit[1])}');`);
+    return { variant, lines };
+  }
+  if (error && has(ctx, /clear/) && has(ctx, /error/)) {
+    return {
+      variant: 'default',
+      lines: [
+        submitLine,
+        `await expect(${loc(ctx, error)}).toBeVisible();`,
+        ...fill(),
+        submitLine,
+        `await expect(${loc(ctx, error)}).toHaveCount(0);`,
+        ...(cb ? [calledLine(cb)] : [])
+      ]
+    };
+  }
+  const email = inputs.findIndex(e => inputType(e) === 'email');
+  if (email !== -1 && has(ctx, /validat|invalid|format/) && has(ctx, /email|format/)) {
+    const field = loc(ctx, inputs[email]);
+    return {
+      variant: 'default',
+      lines: [
+        ...fill({ [email]: 'not-an-email' }),
+        submitLine,
+        `// type="email" makes the browser reject the value before the form's`,
+        `// own onSubmit validation runs; either way nothing may be submitted.`,
+        `expect(await ${field}.evaluate(e => (e as HTMLInputElement).validity.valid)).toBe(false);`,
+        ...(cb ? [calledLine(cb, true)] : [])
+      ]
+    };
+  }
+  if (error && has(ctx, /requir/)) {
+    const msg = errorMessage(ctx, error, /requir/);
+    const expectError = msg ? `await expect(${loc(ctx, error)}).toHaveText(${msg});` : `await expect(${loc(ctx, error)}).toBeVisible();`;
+    const lines = [`// all empty`, submitLine, expectError];
+    if (has(ctx, /both|all|every/) && inputs.length > 1) {
+      inputs.forEach((only, i) => {
+        lines.push(`// only ${attrInner(only.attrs['data-testid'])} filled`);
+        inputs.forEach(e => lines.push(`await ${loc(ctx, e)}.fill('${e === only ? esc(sampleValue(inputType(e))) : ''}');`));
+        lines.push(submitLine, expectError);
+      });
+    }
+    if (cb) lines.push(calledLine(cb, true));
+    return { variant: 'default', lines };
+  }
+  if (error && has(ctx, /error message|displays? error|shows? error/)) {
+    const msg = errorMessage(ctx, error, /requir/);
+    return {
+      variant: 'default',
+      lines: [
+        submitLine,
+        msg ? `await expect(${loc(ctx, error)}).toHaveText(${msg});` : `await expect(${loc(ctx, error)}).toBeVisible();`,
+        ...(cb ? [calledLine(cb, true)] : [])
+      ]
+    };
+  }
+  if (cb && (ctx.c.includes(cb.toLowerCase()) || has(ctx, /submit|credential/))) {
+    const lines = [...fill(), submitLine];
+    if (has(ctx, /credential|correct|with the|entered/)) {
+      lines.push(
+        `expect(await callArgs(page, '${cb}')).toEqual([[${inputs.map(e => `'${esc(sampleValue(inputType(e)))}'`).join(', ')}]]);`
       );
-      lines.push(`await page.locator('${clickable(exact(btn))}').click();`);
-      if (cb) lines.push(`expect(await callNames(page)).toContain('${cb.name}');`);
-      else lines.push(`await expect(page.locator('${exact(btn)}')).toBeVisible();`);
-      return { variant: 'default', body: lines.join('\n    ') };
+    } else lines.push(calledLine(cb));
+    return { variant: 'default', lines };
+  }
+  return null;
+});
+
+// --- search / filter box ----------------------------------------------------------
+rule('search-filter', ctx => {
+  if (!has(ctx, /search|filter|match/)) return null;
+  const input = ctx.els.find(e => addressable(e) && ['text', 'search'].includes(inputType(e)) && e.events.onChange?.setters.length);
+  if (!input) return null;
+  const coll = ctx.els.find(e => isDyn(e) && e.map && addressable(e) && e.conditions.some(c => /\.length/.test(c)));
+  if (!coll) return null;
+  const pre = reveal(ctx, input);
+  if (pre === null) return null;
+  const items = loc(ctx, coll, 'all');
+  const box = loc(ctx, input);
+
+  if (has(ctx, /no .*(match|result|found)|nothing matches/)) {
+    const empty = ctx.els.find(e => addressable(e) && !isDyn(e) && e.conditions.some(c => /length === 0/.test(c)));
+    return {
+      variant: 'default',
+      lines: [
+        ...pre,
+        `await ${box}.fill('zzzz-no-such-option');`,
+        `await expect(${items}).toHaveCount(0);`,
+        ...(empty
+          ? [
+              empty.ownText.length && ctx.raw.includes(`"${empty.ownText.join(' ')}"`)
+                ? `await expect(${loc(ctx, empty)}).toHaveText('${esc(empty.ownText.join(' '))}');`
+                : `await expect(${loc(ctx, empty)}).toBeVisible();`
+            ]
+          : [])
+      ]
+    };
+  }
+  const partial = has(ctx, /real.?time|as .*type|each keystroke/);
+  return {
+    variant: 'default',
+    lines: [
+      ...pre,
+      `const labels = (await ${items}.allTextContents()).map(t => t.trim());`,
+      `expect(labels.length).toBeGreaterThan(1);`,
+      partial
+        ? `const term = labels[labels.length - 1].slice(0, 2);`
+        : `const term = labels[labels.length - 1];`,
+      partial ? `await ${box}.pressSequentially(term);` : `await ${box}.fill(term);`,
+      `const expected = labels.filter(l => l.toLowerCase().includes(term.toLowerCase()));`,
+      `await expect(${items}).toHaveText(expected);`
+    ]
+  };
+});
+
+// --- filtering by a prop ------------------------------------------------------------
+rule('filter-by-prop', ctx => {
+  if (!has(ctx, /filter/)) return null;
+  const prop = mentionedProps(ctx).find(p => /filter/i.test(p));
+  if (!prop) return null;
+  const def = ctx.a.props.find(p => p.name === prop)!;
+  const pw = new Set(splitWords(prop).map(canon).filter(w => w !== 'filter'));
+  const cell = best(ctx, ctx.els.filter(e => isDyn(e) && e.map), 1.5, pw);
+  if (!cell) return null;
+  const union = [...def.type.matchAll(/'([^']+)'/g)].map(m => m[1]);
+  let values = union.filter(v => new RegExp(`\\b${reEsc(v)}\\b`).test(ctx.c));
+  if (!values.length) {
+    const v = variantWith(ctx, prop, x => /^['"]/.test(x));
+    values = v ? [literalOf(ctx, v, prop)!] : [];
+  }
+  const fallback = ctx.a.jsx.propDefaults[prop];
+  const plan: { value: string; variant: string; unfiltered: boolean }[] = [];
+  for (const value of values) {
+    const variant = variantWith(ctx, prop, x => x.replace(/^['"]|['"]$/g, '') === value);
+    if (variant) plan.push({ value, variant, unfiltered: false });
+    else if (fallback === value && variantWithout(ctx, prop)) plan.push({ value, variant: variantWithout(ctx, prop)!, unfiltered: true });
+    else return null;
+  }
+  if (!plan.length) return null;
+  const source = ctx.a.props.find(p => /\[\]|Array</.test(p.type) && !p.name.startsWith('on'))?.name;
+  const lines = [`const cells = ${loc(ctx, cell, 'all')};`];
+  plan.forEach((p, i) => {
+    if (i > 0) lines.push(goto(ctx, p.variant));
+    if (p.unfiltered && source) {
+      lines.push(
+        `// ${prop}='${p.value}' (the default) keeps every row`,
+        `await expect(cells).toHaveCount((await propList(page, '${source}')).length);`
+      );
+    } else {
+      lines.push(
+        `// ${prop}='${p.value}'`,
+        `await expect(cells.first()).toBeVisible();`,
+        `for (const text of await cells.allTextContents()) expect(text.trim()).toBe('${esc(p.value)}');`
+      );
     }
-  },
+  });
+  return { variant: plan[0].variant, lines };
+});
 
-  {
-    name: 'search-no-results',
-    matches: (c, a) =>
-      /no .*(found|match|result)/.test(L(c)) &&
-      a.inputs.some(i => i.tag === 'input' && ['text', 'search'].includes(i.type)) &&
-      !!staticMatching(a, ['empty']),
-    build: (c, a) => {
-      const search = a.inputs.find(
-        i => i.tag === 'input' && ['text', 'search'].includes(i.type)
-      )!;
-      const emptyId = staticMatching(a, ['empty'])!;
-      const lines = [
-        ...openPrelude(a, search.testId),
-        `await page.locator('${exact(search.testId)}').fill('zzzzzzzz-no-match');`,
-        `await expect(page.locator('${exact(emptyId)}')).toBeVisible();`
-      ];
-      return { variant: 'default', body: lines.join('\n    ') };
-    }
-  },
+// --- row selection ------------------------------------------------------------------
+function selectionParts(ctx: Ctx) {
+  const all = ctx.els.find(e => inputType(e) === 'checkbox' && !isDyn(e) && addressable(e) && elTokens(e).id.has('all'));
+  const each = ctx.els.find(e => inputType(e) === 'checkbox' && isDyn(e) && addressable(e));
+  return { all, each };
+}
 
-  {
-    name: 'disabled-no-callback',
-    matches: (c, a) =>
-      /disabled/.test(L(c)) &&
-      /(not|n't|prevent|no |cannot)/.test(L(c)) &&
-      a.callbacks.length > 0 &&
-      hasVariant(a, 'disabled'),
-    build: (c, a) => {
-      const cb = a.callbacks[0];
-      const target = staticMatching(a, ['button', 'btn']) ?? rootId(a);
-      if (!target) return null;
-      return {
-        variant: 'disabled',
-        body: [
-          `await page.locator('${exact(target)}').click({ force: true });`,
-          `expect(await callNames(page)).not.toContain('${cb.name}');`
-        ].join('\n    ')
-      };
-    }
-  },
+rule('select-all', ctx => {
+  if (!has(ctx, /select.?all/) || has(ctx, /delete|bulk/)) return null;
+  const { all, each } = selectionParts(ctx);
+  if (!all || !each) return null;
+  const boxes = loc(ctx, each, 'all');
+  return {
+    variant: 'default',
+    lines: [
+      `const boxes = ${boxes};`,
+      `const n = await boxes.count();`,
+      `expect(n).toBeGreaterThan(1);`,
+      `await ${loc(ctx, all)}.check();`,
+      `for (let i = 0; i < n; i++) await expect(boxes.nth(i)).toBeChecked();`,
+      `await ${loc(ctx, all)}.uncheck();`,
+      `for (let i = 0; i < n; i++) await expect(boxes.nth(i)).not.toBeChecked();`
+    ]
+  };
+});
 
-  {
-    name: 'empty-state',
-    matches: (c, a) =>
-      /empty|no (options|items|rows|results|data)/.test(L(c)) && hasVariant(a, 'empty'),
-    build: (c, a) => {
-      const emptyId = staticMatching(a, ['empty']);
-      if (emptyId) {
-        return {
-          variant: 'empty',
-          body: [
-            ...openPrelude(a, emptyId),
-            `await expect(page.locator('${exact(emptyId)}')).toBeVisible();`
-          ].join('\n    ')
-        };
-      }
-      const dyn = dynamics(a).find(t => /item|row|option/.test(L(t.prefix)));
-      if (dyn) {
-        return {
-          variant: 'empty',
-          body: [
-            ...openPrelude(a, dyn.prefix),
-            `await expect(page.locator('${prefixed(dyn.prefix)}')).toHaveCount(0);`
-          ].join('\n    ')
-        };
-      }
-      const root = rootId(a);
-      if (!root) return null;
-      return {
-        variant: 'empty',
-        body: `await expect(page.locator('${exact(root)}')).toBeVisible();`
-      };
-    }
-  },
+rule('multi-select', ctx => {
+  if (!has(ctx, /multi.?select|individual .*checkbox/)) return null;
+  const { each } = selectionParts(ctx);
+  if (!each) return null;
+  return {
+    variant: 'default',
+    lines: [
+      `const boxes = ${loc(ctx, each, 'all')};`,
+      `await boxes.nth(0).check();`,
+      `await boxes.nth(1).check();`,
+      `await expect(boxes.nth(0)).toBeChecked();`,
+      `await expect(boxes.nth(1)).toBeChecked();`,
+      `await expect(boxes.nth(2)).not.toBeChecked();`
+    ]
+  };
+});
 
-  {
-    name: 'callback-invoked',
-    matches: (c, a) =>
-      /call(s|ed)?\s+on[A-Z]|callback|trigger|fires/.test(c) && a.callbacks.length > 0,
-    build: (c, a) => {
-      const cb = a.callbacks.find(x => L(c).includes(L(x.name))) ?? a.callbacks[0];
-      const selector = callbackTarget(a, cb.name);
-      if (!selector) return null;
-      return {
-        variant: 'default',
-        body: [
-          ...openPrelude(a, targetIdOf(selector)),
-          `await page.locator('${clickable(selector)}').first().click();`,
-          `expect(await callNames(page)).toContain('${cb.name}');`
-        ].join('\n    ')
-      };
-    }
-  },
+rule('bulk-action', ctx => {
+  if (!has(ctx, /bulk|all selected/)) return null;
+  const { all, each } = selectionParts(ctx);
+  if (!all || !each) return null;
+  const btn = best(ctx, ctx.els.filter(e => !isDyn(e) && e.events.onClick?.callbacks.length));
+  if (!btn) return null;
+  const cb = btn.events.onClick.callbacks[0];
+  const prefix = each.testId!.prefix;
+  const boxes = loc(ctx, each, 'all');
+  return {
+    variant: 'default',
+    lines: [
+      `const boxes = ${boxes};`,
+      `expect(await boxes.count()).toBeGreaterThan(2);`,
+      `// select two rows, leave the rest unselected`,
+      `await boxes.nth(0).check();`,
+      `await boxes.nth(1).check();`,
+      `const ids = [`,
+      `  (await boxes.nth(0).getAttribute('data-testid'))!.slice('${prefix}'.length),`,
+      `  (await boxes.nth(1).getAttribute('data-testid'))!.slice('${prefix}'.length)`,
+      `];`,
+      `await ${loc(ctx, btn)}.click();`,
+      `const deleted = (await callArgs(page, '${cb}')).map(args => args[0]);`,
+      `expect([...deleted].sort()).toEqual([...ids].sort());`
+    ]
+  };
+});
 
-  {
-    name: 'aria-attribute',
-    matches: (c, a) => /aria-[a-z]+/.test(L(c)) && a.ariaAttributes.length > 0,
-    build: (c, a) => {
-      const m = L(c).match(/aria-[a-z]+/);
-      if (!m || !a.ariaAttributes.includes(m[0])) return null;
-      const attr = m[0];
-      // Prefer the trigger, which is present without any interaction.
-      const trigger = openTrigger(a);
-      const selector = trigger
-        ? exact(trigger)
-        : (() => {
-            const dyn = dynamics(a).find(t => /btn|button/.test(L(t.prefix)));
-            if (dyn) return prefixed(dyn.prefix);
-            const st = staticMatching(a, ['button', 'btn']);
-            return st ? exact(st) : null;
-          })();
-      if (!selector) return null;
-      return {
-        variant: 'default',
-        body: [
-          ...openPrelude(a, targetIdOf(selector)),
-          `await expect(page.locator('${selector}').first()).toHaveAttribute('${attr}', /.*/);`
-        ].join('\n    ')
-      };
-    }
-  },
-
-  {
-    name: 'unique-testids',
-    matches: c => /unique data-testid|each .*data-testid/.test(L(c)),
-    build: (c, a) => {
-      const dyn = dynamics(a)[0];
-      if (!dyn) return null;
-      return {
-        variant: 'default',
-        body: [
-          ...openPrelude(a, dyn.prefix),
-          `const ids = await page.locator('${prefixed(dyn.prefix)}').evaluateAll(`,
-          `      els => els.map(e => e.getAttribute('data-testid'))`,
-          `    );`,
-          `expect(ids.length).toBeGreaterThan(0);`,
-          `expect(new Set(ids).size).toBe(ids.length);`
-        ].join('\n    ')
-      };
-    }
-  },
-
-  {
-    name: 'state-visibility',
-    matches: c => /\b(is hidden|is visible|shows|hides)\b/.test(c) && /modal|panel|content|menu|dropdown/.test(L(c)),
-    build: (c, a) => {
-      const panelDyn = dynamics(a).find(t => /panel|content|menu/.test(L(t.prefix)));
-      const panelStatic = staticMatching(a, ['modal-content', 'menu', 'panel', 'content']);
-      const panelSel = panelDyn
-        ? prefixed(panelDyn.prefix)
-        : panelStatic
-          ? exact(panelStatic)
-          : null;
-      if (!panelSel) return null;
-
-      // If criterion says "hidden" or "is false", expect count 0
-      // If criterion says "visible" or "is true", expect visible
-      const isHidden = /hidden|false|hide/.test(L(c));
-
-      if (isHidden) {
-        return {
-          variant: 'default',
-          body: `await expect(page.locator('${panelSel}')).toHaveCount(0);`
-        };
-      } else {
-        return {
-          variant: 'default',
-          body: [
-            ...openPrelude(a, panelStatic ?? 'content'),
-            `await expect(page.locator('${panelSel}').first()).toBeVisible();`
-          ].join('\n    ')
-        };
-      }
-    }
-  },
-
-  {
-    name: 'toggle-visibility',
-    matches: c => /(toggle|expand|collaps|show|hide|open|close)/.test(L(c)) && !/\b(is hidden|is visible|shows|hides)\b/.test(c),
-    build: (c, a) => {
-      const panelDyn = dynamics(a).find(t => /panel|content|menu/.test(L(t.prefix)));
-      const panelStatic = staticMatching(a, ['menu', 'panel', 'content']);
-      const triggerDyn = dynamics(a).find(t => /btn|button/.test(L(t.prefix)));
-      const triggerStatic = openTrigger(a) ?? staticMatching(a, ['button', 'btn']);
-
-      const triggerSel = triggerDyn
-        ? prefixed(triggerDyn.prefix)
-        : triggerStatic
-          ? exact(triggerStatic)
-          : null;
-      const panelSel = panelDyn
-        ? prefixed(panelDyn.prefix)
-        : panelStatic
-          ? exact(panelStatic)
-          : null;
-      if (!triggerSel || !panelSel) return null;
-
-      // Criteria like "closes modal" - Playwright can't verify state changes in React,
-      // so we verify trigger is clickable instead
-      const closingCriterion = /clos|cancel|overlay|background|click.*inside/.test(L(c));
-
-      if (closingCriterion) {
-        // Verify the panel is initially visible, then click the trigger
-        return {
-          variant: 'default',
-          body: [
-            `const panel = page.locator('${panelSel}');`,
-            `await expect(panel).toHaveCount(1);`,
-            `const trigger = page.locator('${clickable(triggerSel)}').first();`,
-            `await trigger.click();`,
-            `await expect(trigger).toBeEnabled();`
-          ].join('\n    ')
-        };
-      }
-
-      return {
-        variant: 'default',
-        body: [
-          `const panel = page.locator('${panelSel}');`,
-          `await expect(panel).toHaveCount(0);`,
-          `await page.locator('${clickable(triggerSel)}').first().click();`,
-          `await expect(panel.first()).toBeVisible();`
-        ].join('\n    ')
-      };
-    }
-  },
-
-  {
-    name: 'renders-collection',
-    matches: c =>
-      /(each|multiple|list of|all |available)\s*\w*\s*(item|option|row|step|tab)/.test(L(c)),
-    build: (c, a) => {
-      const dyn =
-        dynamics(a).find(t => /item|option|row|step|tab/.test(L(t.prefix))) ??
-        dynamics(a)[0];
-      if (!dyn) return null;
-      return {
-        variant: 'default',
-        body: [
-          ...openPrelude(a, dyn.prefix),
-          `await expect(page.locator('${prefixed(dyn.prefix)}')).not.toHaveCount(0);`
-        ].join('\n    ')
-      };
-    }
-  },
-
-  {
-    name: 'renders-root',
-    matches: c => /^(renders|displays|shows)/.test(L(c).trim()),
-    build: (c, a) => {
-      const root = rootId(a);
-      if (!root) return null;
-      return {
-        variant: 'default',
-        body: `await expect(page.locator('${exact(root)}')).toBeVisible();`
-      };
+rule('without-triggering', ctx => {
+  const m = ctx.c.match(/without (?:triggering|calling|firing) (on\w+)/);
+  if (!m) return null;
+  const cb = ctx.a.callbacks.find(c => c.name.toLowerCase() === m[1])?.name;
+  if (!cb) return null;
+  const rest = new Set([...ctx.w].filter(w => w !== canon(cb)));
+  const actor = best(ctx, ctx.els.filter(e => e.events.onChange || e.events.onClick), 1, rest);
+  if (!actor) return null;
+  const act = inputType(actor) === 'checkbox' ? 'check' : 'click';
+  const lines = [`await ${loc(ctx, actor)}.${act}();`, calledLine(cb, true)];
+  if (has(ctx, /select/)) {
+    let p = actor.parent;
+    while (p !== null && !ctx.els[p].classLiterals.some(l => /select/.test(l.cls))) p = ctx.els[p].parent;
+    if (p !== null && addressable(ctx.els[p])) {
+      const cls = ctx.els[p].classLiterals.find(l => /select/.test(l.cls))!.cls;
+      lines.push(`await expect(${loc(ctx, ctx.els[p])}).toHaveClass(/\\b${cls}\\b/);`);
     }
   }
+  return { variant: 'default', lines };
+});
+
+// --- open / close ---------------------------------------------------------------------
+function togglePair(ctx: Ctx): { trigger: JsxElement; panel: JsxElement; action: 'click' | 'hover' } | null {
+  const pairs: { trigger: JsxElement; panel: JsxElement; action: 'click' | 'hover'; s: number }[] = [];
+  for (const p of ctx.els) {
+    if (!addressable(p) || !gatingStates(ctx, p).length) continue;
+    if (p.conditions.some(c => /length/.test(c))) continue;
+    const t = triggerFor(ctx, p);
+    if (!t) continue;
+    // Only the outermost gated element: skip children of another gated panel.
+    const parent = p.parent !== null ? ctx.els[p.parent] : null;
+    if (parent && addressable(parent) && gatingStates(ctx, parent).length) continue;
+    pairs.push({ trigger: t.el, panel: p, action: t.action, s: score(ctx, p) + score(ctx, t.el) });
+  }
+  pairs.sort((x, y) => y.s - x.s);
+  return pairs[0] ?? null;
+}
+
+function mainPanel(ctx: Ctx): JsxElement | null {
+  const pair = togglePair(ctx);
+  if (pair) return pair.panel;
+  if (ctx.a.jsx.earlyReturnNull) {
+    const cands = ctx.els.filter(e => addressable(e) && !isDyn(e));
+    return best(ctx, cands, 1, new Set(['content', 'panel', 'menu', 'body'])) ?? cands[0] ?? null;
+  }
+  return null;
+}
+
+rule('close-action', ctx => {
+  if (!has(ctx, /\bcloses\b|\bclosing\b|\bclose[sd]? (the |a )?(modal|menu|dialog|dropdown|panel|popup|popover|it)\b|\bdismiss/)) return null;
+  if (has(ctx, /\bis (hidden|visible)\b/)) return null;
+  const panel = mainPanel(ctx);
+  if (!panel) return null;
+  const pair = togglePair(ctx);
+  const propGated = !pair && !!ctx.a.jsx.earlyReturnNull;
+  const negative = has(ctx, /doesn'?t|does not|n't close|not close|without closing|stays open/);
+  const pre = pair ? [`await ${loc(ctx, pair.trigger)}.${pair.action}();`, `await expect(${loc(ctx, panel)}).toBeVisible();`] : [];
+
+  let act: string | null = null;
+  let actor: JsxElement | null = null;
+  if (has(ctx, /outside/)) {
+    const state = pair ? gatingStates(ctx, panel)[0] : null;
+    if (!state || !ctx.a.jsx.outsideClickSetters.includes(ctx.a.jsx.setters[state])) return null;
+    act = [
+      `const viewport = page.viewportSize()!;`,
+      `await page.mouse.click(viewport.width - 5, viewport.height - 5);`
+    ].join('\n');
+  } else if (has(ctx, /overlay|background|backdrop/)) {
+    actor = ctx.els.find(e => addressable(e) && /overlay|backdrop/.test(e.testId?.raw ?? '')) ?? null;
+    if (!actor) return null;
+    // Dispatch on the backdrop itself: a positional click could land on
+    // the dialog, which stops propagation.
+    act = `await ${loc(ctx, actor)}.dispatchEvent('click');`;
+  } else if (has(ctx, /inside/)) {
+    actor = panel;
+    act = `await ${loc(ctx, panel)}.click();`;
+  } else if (has(ctx, /option|select/)) {
+    actor = ctx.els.find(e => isDyn(e) && e.map && e.events.onClick && gatingStates(ctx, e).length) ?? null;
+    if (!actor) return null;
+    act = `await ${loc(ctx, actor)}.click();`;
+  } else {
+    const buttons = ctx.els.filter(e => e.events.onClick && addressable(e) && e !== pair?.trigger);
+    actor = best(ctx, buttons, 2, new Set([...ctx.w].filter(w => !['close', 'modal', 'menu'].includes(w)))) ??
+      best(ctx, buttons, 3);
+    if (!actor) return null;
+    act = `await ${loc(ctx, actor)}.click();`;
+  }
+
+  const fires = actor ? firesOf(actor) : [];
+  const closing = ctx.fx.controlled.find(cb => fires.includes(cb)) ?? null;
+  const lines = [...pre];
+  const idArg = actor && isDyn(actor) && /\$\{\w+\.id\}$/.test(actor.testId!.raw) && fires.length === 1 && !negative;
+  if (idArg) lines.push(`const id = (await ${loc(ctx, actor!)}.getAttribute('data-testid'))!.slice('${actor!.testId!.prefix}'.length);`);
+  lines.push(act);
+  if (idArg) {
+    const p = ctx.a.callbacks.find(c => c.name === fires[0]);
+    lines.push(
+      `const calls = await callArgs(page, '${fires[0]}');`,
+      `expect(calls).toHaveLength(1);`,
+      cbParamIsPrimitive(p) ? `expect(calls[0][0]).toBe(id);` : `expect(calls[0][0]).toMatchObject({ id });`
+    );
+  }
+  if (negative) {
+    lines.push(`await expect(${loc(ctx, panel)}).toBeVisible();`);
+    const closeCbs = ctx.fx.controlled.length ? ctx.fx.controlled : ctx.a.callbacks.map(c => c.name).filter(n => /close|dismiss/i.test(n));
+    closeCbs.forEach(cb => lines.push(calledLine(cb, true)));
+    return { variant: 'default', lines };
+  }
+  if (propGated && !closing) return null;
+  lines.push(`await expect(${loc(ctx, panel, 'all')}).toHaveCount(0);`);
+  const named = mentionedCallbacks(ctx);
+  for (const cb of new Set([...named, ...fires])) lines.push(calledLine(cb));
+  const without = ctx.c.match(/without (\w+?)ing\b/);
+  if (without) {
+    const other = ctx.a.callbacks.find(c => c.name.toLowerCase().includes(without[1]));
+    if (other) lines.push(calledLine(other.name, true));
+  }
+  return { variant: 'default', lines };
+});
+
+rule('disclosure', ctx => {
+  const pair = togglePair(ctx);
+  if (!pair) return null;
+  if (has(ctx, /icon|arrow|rotat|animat/)) return null;
+  if (mentionedCallbacks(ctx).length || has(ctx, /\beach\b|from (the )?\w* ?props?/)) return null;
+  const { trigger, panel, action } = pair;
+  const t = (n: 'first' | number = 'first') => (isDyn(trigger) ? `${loc(ctx, trigger, 'all')}.${n === 'first' ? 'first()' : `nth(${n})`}` : loc(ctx, trigger));
+  const panels = loc(ctx, panel, 'all');
+  const expanded = trigger.attrs['aria-expanded'] !== undefined;
+  const away = [`const viewport = page.viewportSize()!;`, `await page.mouse.move(viewport.width - 5, viewport.height - 5);`];
+
+  if (action === 'hover') {
+    if (has(ctx, /defaults? to \d+/)) return null;
+    if (has(ctx, /hidden by default|not visible by default|hidden initially|by default.*hidden/)) {
+      return { variant: 'default', lines: [`await expect(${t()}).toBeVisible();`, `await expect(${panels}).toHaveCount(0);`] };
+    }
+    if (has(ctx, /delay/)) {
+      const delayed = variants(ctx)
+        .map(v => ({ v: v.name, d: Number(literalOf(ctx, v.name, 'delay') ?? NaN) }))
+        .filter(x => x.d > 0)
+        .sort((x, y) => y.d - x.d)[0];
+      if (!delayed) return null;
+      const dflt = Number(ctx.a.jsx.propDefaults.delay ?? NaN);
+      const early = delayed.d - 100;
+      return {
+        variant: delayed.v,
+        before: [`await page.clock.install();`],
+        lines: [
+          `await ${t()}.hover();`,
+          `// delay=${delayed.d}ms on a fake clock: hidden at ${early}ms${!isNaN(dflt) && dflt < early ? ` (past the ${dflt}ms default, so the prop is honoured)` : ''}, shown after ${delayed.d}ms`,
+          `await page.clock.runFor(${early});`,
+          `await expect(${panels}).toHaveCount(0);`,
+          `await page.clock.runFor(200);`,
+          `await expect(${panels}.first()).toBeVisible();`
+        ]
+      };
+    }
+    if (has(ctx, /click/) && has(ctx, /n't|not/)) {
+      return {
+        variant: 'default',
+        lines: [
+          `await ${t()}.hover();`,
+          `await expect(${panels}.first()).toBeVisible();`,
+          `await ${t()}.click();`,
+          `await expect(${panels}.first()).toBeVisible();`
+        ]
+      };
+    }
+    if (has(ctx, /multiple|repeated|again|several/)) {
+      return {
+        variant: 'default',
+        lines: [
+          `for (let round = 0; round < 3; round++) {`,
+          `  await ${t()}.hover();`,
+          `  await expect(${panels}.first()).toBeVisible();`,
+          ...away.map(l => `  ${l}`),
+          `  await expect(${panels}).toHaveCount(0);`,
+          `}`
+        ]
+      };
+    }
+    if (has(ctx, /leave|disappear|hides?\b|away/)) {
+      return {
+        variant: 'default',
+        lines: [`await ${t()}.hover();`, `await expect(${panels}.first()).toBeVisible();`, ...away, `await expect(${panels}).toHaveCount(0);`]
+      };
+    }
+    if (has(ctx, /appear|mouse enter|hover|\bshows?\b|visible on/)) {
+      return { variant: 'default', lines: [`await ${t()}.hover();`, `await expect(${panels}.first()).toBeVisible();`] };
+    }
+    return null;
+  }
+
+  if (has(ctx, /single|only one|collapses? (the )?others/)) {
+    if (!isDyn(trigger)) return null;
+    const multi = propNames(ctx).find(p => /multiple/i.test(p));
+    const variant = multi ? variantWithout(ctx, multi) : 'default';
+    if (!variant) return null;
+    const sameId = /\$\{\w+\.id\}$/.test(trigger.testId!.raw) && /\$\{\w+\.id\}$/.test(panel.testId?.raw ?? '');
+    const lines = [`await ${t(0)}.click();`, `await expect(${panels}).toHaveCount(1);`, `await ${t(1)}.click();`, `await expect(${panels}).toHaveCount(1);`];
+    if (sameId) {
+      lines.push(
+        `// the open panel is now the second item's, the first has closed`,
+        `const first = (await ${t(0)}.getAttribute('data-testid'))!.slice('${trigger.testId!.prefix}'.length);`,
+        `const second = (await ${t(1)}.getAttribute('data-testid'))!.slice('${trigger.testId!.prefix}'.length);`,
+        `await expect(page.locator(\`[data-testid="${panel.testId!.prefix}\${second}"]\`)).toBeVisible();`,
+        `await expect(page.locator(\`[data-testid="${panel.testId!.prefix}\${first}"]\`)).toHaveCount(0);`
+      );
+    }
+    return { variant, lines };
+  }
+  if (has(ctx, /multiple/) && has(ctx, /expand|open/)) {
+    const multi = propNames(ctx).find(p => /multiple/i.test(p));
+    const variant = multi ? variantWith(ctx, multi, v => v === 'true') : null;
+    if (!variant || !isDyn(trigger)) return null;
+    return { variant, lines: [`await ${t(0)}.click();`, `await ${t(1)}.click();`, `await expect(${panels}).toHaveCount(2);`] };
+  }
+  if (has(ctx, /by default|when not expanded|initially|not expanded/)) {
+    const lines = [`await expect(${loc(ctx, trigger, 'all')}.first()).toBeVisible();`, `await expect(${panels}).toHaveCount(0);`];
+    if (expanded) {
+      lines.push(
+        `const states = await ${loc(ctx, trigger, 'all')}.evaluateAll(els => els.map(e => e.getAttribute('aria-expanded')));`,
+        `expect(states.length).toBeGreaterThan(0);`,
+        `for (const value of states) expect(value).toBe('false');`
+      );
+    }
+    return { variant: 'default', lines };
+  }
+  if (has(ctx, /collaps|\bhides?\b|\bhidden\b/)) {
+    return {
+      variant: 'default',
+      lines: [`await ${t()}.click();`, `await expect(${panels}.first()).toBeVisible();`, `await ${t()}.click();`, `await expect(${panels}).toHaveCount(0);`]
+    };
+  }
+  if (has(ctx, /\btoggles?\b/) && !has(ctx, /toggle button/)) {
+    const lines = expanded ? [`await expect(${t()}).toHaveAttribute('aria-expanded', 'false');`] : [];
+    lines.push(`await ${t()}.click();`, `await expect(${panels}.first()).toBeVisible();`);
+    if (expanded) lines.push(`await expect(${t()}).toHaveAttribute('aria-expanded', 'true');`);
+    lines.push(`await ${t()}.click();`, `await expect(${panels}).toHaveCount(0);`);
+    if (expanded) lines.push(`await expect(${t()}).toHaveAttribute('aria-expanded', 'false');`);
+    return { variant: 'default', lines };
+  }
+  if (has(ctx, /expand|\bopens?\b|reveal/) || (has(ctx, /\bshows?\b/) && score(ctx, panel) + score(ctx, trigger) >= 2)) {
+    const lines = [`await expect(${panels}).toHaveCount(0);`, `await ${t()}.click();`, `await expect(${panels}.first()).toBeVisible();`];
+    // "shows content": the panel renders the first item's own field
+    if (has(ctx, /content|text|body/) && panel.map && ctx.a.props.some(p => p.name === panel.map!.source)) {
+      const inside = ctx.els.filter(e => {
+        let c: JsxElement | null = e;
+        while (c && c !== panel) c = c.parent !== null ? ctx.els[c.parent] : null;
+        return c === panel;
+      });
+      const field = inside.flatMap(e => e.ownInterpolations).map(x => x.match(new RegExp(`^${panel.map!.item}\\.(\\w+)$`))).find(Boolean);
+      if (field) {
+        lines.push(
+          `const ${field[1]}s = await propList<string>(page, '${panel.map.source}', '${field[1]}');`,
+          `await expect(${panels}.first()).toHaveText(${field[1]}s[0]);`
+        );
+      }
+    }
+    return { variant: 'default', lines };
+  }
+  return null;
+});
+
+// --- collections with a current / selected member ---------------------------------------
+interface Marked {
+  el: JsxElement;
+  attr: string;
+  value: string | null;
+  /** The mark follows component state (true) or a prop the harness controls. */
+  movable: boolean;
+}
+
+function markedCollection(ctx: Ctx): Marked | null {
+  for (const el of ctx.els) {
+    if (!isDyn(el) || !el.map || !addressable(el)) continue;
+    for (const attr of ['aria-current', 'aria-selected']) {
+      const expr = el.attrs[attr];
+      if (!expr) continue;
+      const inner = attrInner(expr);
+      const lit = inner.match(/\?\s*'([^']+)'/);
+      const value = attr === 'aria-selected' ? 'true' : lit ? lit[1] : null;
+      const byState = ctx.stateNames.some(s => refs(inner, s)) || /isCurrent|current/i.test(inner) && ctx.stateNames.length > 0;
+      const byProp = propNames(ctx).some(p => refs(inner, p));
+      const controlled = ctx.fx.controlled.some(cb => firesOf(el).includes(cb));
+      return { el, attr, value, movable: byState || (byProp && controlled) };
+    }
+  }
+  return null;
+}
+
+function markIndexExpr(ctx: Ctx, m: Marked): string {
+  return `markedIndex(page, '${sel(ctx, m.el)}', '${m.attr}'${m.value ? `, '${m.value}'` : ''})`;
+}
+
+function laterVariant(ctx: Ctx): string | null {
+  for (const n of ['middle', 'second', 'last']) if (variantExists(ctx, n)) return n;
+  return null;
+}
+
+rule('navigation', ctx => {
+  const m = markedCollection(ctx);
+  if (!m) return null;
+  const items = loc(ctx, m.el, 'all');
+  const idx = markIndexExpr(ctx, m);
+  const markAttr = `'${m.attr}', '${m.value ?? ''}'`;
+  const statics = ctx.els.filter(e => !isDyn(e) && addressable(e) && e.events.onClick);
+  const next = statics.find(e => elTokens(e).id.has('next'));
+  const prev = statics.find(e => elTokens(e).id.has('prev'));
+  const cbs = [...new Set(firesOf(m.el))];
+
+  // "First tab is active by default"
+  if (has(ctx, /(first|1st) .*(active|selected|current)|(active|selected|current) by default/) && !mentionedProps(ctx).length) {
+    return { variant: 'default', lines: [`await expect(${items}.first()).toBeVisible();`, `expect(await ${idx}).toBe(0);`] };
+  }
+  // "Can set default active tab via defaultTabId prop"
+  const idProp = mentionedProps(ctx).find(p => /id$/i.test(p));
+  if (idProp && m.el.testId!.raw.match(/\$\{\w+\.id\}$/)) {
+    const variant = variantWith(ctx, idProp, v => /^['"]/.test(v));
+    if (!variant) return null;
+    return {
+      variant,
+      lines: [
+        `const id = await prop<string>(page, '${idProp}');`,
+        `await expect(page.locator(\`[data-testid="${m.el.testId!.prefix}\${id}"]\`)).toHaveAttribute(${markAttr});`
+      ]
+    };
+  }
+  // "Supports disableNavigation prop to prevent clicking"
+  const blocker = mentionedProps(ctx).find(p => /disable|lock|prevent/i.test(p));
+  if (blocker) {
+    const variant = variantWith(ctx, blocker, v => v === 'true');
+    if (!variant) return null;
+    return {
+      variant,
+      lines: [
+        `const before = await ${idx};`,
+        `const target = before === 0 ? 1 : 0;`,
+        `await ${items}.nth(target).click({ force: true });`,
+        `expect(await ${idx}).toBe(before);`,
+        ...cbs.map(cb => calledLine(cb, true))
+      ]
+    };
+  }
+  if (has(ctx, /disabled .*(cannot|can't|not)|cannot be (clicked|selected)/)) {
+    return {
+      variant: 'default',
+      lines: [
+        `const disabled = page.locator('${sel(ctx, m.el)}[disabled]').first();`,
+        `await expect(disabled).toBeDisabled();`,
+        `await disabled.click({ force: true });`,
+        `await expect(disabled).not.toHaveAttribute(${markAttr});`,
+        ...cbs.map(cb => calledLine(cb, true))
+      ]
+    };
+  }
+  if (has(ctx, /current .*(is )?disabled|clicking current/)) {
+    return {
+      variant: 'default',
+      lines: [`const current = await ${idx};`, `expect(current).toBeGreaterThanOrEqual(0);`, `await expect(${items}.nth(current)).toBeDisabled();`]
+    };
+  }
+  if (has(ctx, /future/) && has(ctx, /disabled/)) {
+    return {
+      variant: 'default',
+      lines: [
+        `const current = await ${idx};`,
+        `expect(current).toBeGreaterThanOrEqual(0);`,
+        `expect(await ${items}.count()).toBeGreaterThan(current + 2);`,
+        `await expect(${items}.nth(current + 1)).toBeEnabled();`,
+        `await expect(${items}.nth(current + 2)).toBeDisabled();`
+      ]
+    };
+  }
+  if (has(ctx, /completed/) && has(ctx, /mark|check|previous/) && !has(ctx, /click/)) {
+    const done = ctx.els.find(e => e.map && addressable(e) && e.classLiterals.some(l => l.cls === 'completed'));
+    const variant = laterVariant(ctx);
+    if (!done || !variant) return null;
+    const lines = [
+      `const current = await ${idx};`,
+      `expect(current).toBeGreaterThan(0);`,
+      `for (let i = 0; i < current; i++) await expect(${loc(ctx, done, 'all')}.nth(i)).toHaveClass(/\\bcompleted\\b/);`,
+      `await expect(${loc(ctx, done, 'all')}.nth(current)).not.toHaveClass(/\\bcompleted\\b/);`
+    ];
+    const mark = ctx.els.find(e => e.map && addressable(e) && e.ownInterpolations.some(x => /'[✓✔]'/.test(x)));
+    if (mark && has(ctx, /check/)) {
+      const ch = mark.ownInterpolations.join('').match(/'([✓✔])'/)![1];
+      lines.push(`for (let i = 0; i < current; i++) await expect(${loc(ctx, mark, 'all')}.nth(i)).toHaveText('${ch}');`);
+    }
+    return { variant, lines };
+  }
+  if (!m.movable) {
+    // The mark depends on a prop nobody updates: navigation can't be
+    // observed, only the callback. Leave movement criteria to 'callback'.
+    return null;
+  }
+  if (has(ctx, /\bdisabled\b/)) return null;
+  if (next && has(ctx, /\bnext\b|advance|forward/) && score(ctx, next) >= 2) {
+    const variant = variantByWord(ctx) && variantByWord(ctx) !== 'last' ? variantByWord(ctx)! : 'default';
+    return {
+      variant,
+      lines: [`const before = await ${idx};`, `expect(before).toBeGreaterThanOrEqual(0);`, `await ${loc(ctx, next)}.click();`, `await expect.poll(() => ${idx}).toBe(before + 1);`]
+    };
+  }
+  if (prev && has(ctx, /\bprev|previous|\bback\b/) && score(ctx, prev) >= 2 && !has(ctx, /completed/)) {
+    const variant = laterVariant(ctx);
+    if (!variant) return null;
+    return {
+      variant,
+      lines: [`const before = await ${idx};`, `expect(before).toBeGreaterThan(0);`, `await ${loc(ctx, prev)}.click();`, `await expect.poll(() => ${idx}).toBe(before - 1);`]
+    };
+  }
+  if (has(ctx, /completed|back to/) && has(ctx, /click|navigat/)) {
+    const variant = laterVariant(ctx);
+    if (!variant) return null;
+    return {
+      variant,
+      lines: [`expect(await ${idx}).toBeGreaterThan(0);`, `await ${items}.nth(0).click();`, `await expect(${items}.nth(0)).toHaveAttribute(${markAttr});`]
+    };
+  }
+  if (has(ctx, /content .*(update|change)|(update|change)s? when/)) {
+    const panel = ctx.els.find(e => addressable(e) && !e.map && (attrInner(e.attrs.role) === 'tabpanel' || elTokens(e).id.has('panel')));
+    if (!panel) return null;
+    return {
+      variant: 'default',
+      lines: [
+        `const before = (await ${loc(ctx, panel)}.textContent()) ?? '';`,
+        `const target = (await ${idx}) === 0 ? 1 : 0;`,
+        `await ${items}.nth(target).click();`,
+        `await expect(${loc(ctx, panel)}).not.toHaveText(before);`,
+        ...(m.el.attrs['aria-controls']
+          ? [
+              `// the panel now showing is the one the clicked tab controls`,
+              `const controls = await ${items}.nth(target).getAttribute('aria-controls');`,
+              `await expect(page.locator(\`[id="\${controls}"]\`)).toBeVisible();`
+            ]
+          : [])
+      ]
+    };
+  }
+  if (has(ctx, /content of (the )?(active|current|selected)/)) {
+    return {
+      variant: 'default',
+      lines: [
+        `const current = await ${idx};`,
+        `expect(current).toBeGreaterThanOrEqual(0);`,
+        `const active = ${items}.nth(current);`,
+        `const panelId = await active.getAttribute('aria-controls');`,
+        `expect(panelId).toBeTruthy();`,
+        `await expect(page.locator(\`[id="\${panelId}"]\`)).toBeVisible();`,
+        `await expect(page.locator(\`[id="\${panelId}"]\`)).not.toBeEmpty();`
+      ]
+    };
+  }
+  if (has(ctx, /click/) && has(ctx, /activat|navigat|select|go(es)? to/) && !mentionedCallbacks(ctx).length) {
+    return {
+      variant: 'default',
+      lines: [
+        `const target = (await ${idx}) === 0 ? 1 : 0;`,
+        `await ${items}.nth(target).click();`,
+        `await expect(${items}.nth(target)).toHaveAttribute(${markAttr});`
+      ]
+    };
+  }
+  return null;
+});
+
+// --- aria -------------------------------------------------------------------------
+rule('aria', ctx => {
+  if (!has(ctx, /aria|\brole/)) return null;
+  const lines: string[] = [];
+  let variant = 'default';
+
+  // aria-x="v" on a collection
+  const q = ctx.raw.match(/(aria-[a-z]+)\s*=\s*["']([^"']+)["']/i);
+  if (q) {
+    const attr = q[1].toLowerCase();
+    const holders = ctx.els.filter(e => e.attrs[attr] !== undefined && addressable(e));
+    const el = best(ctx, holders, 0.5) ?? holders[0];
+    if (!el) return null;
+    const pre = reveal(ctx, el);
+    if (pre === null) return null;
+    const s = sel(ctx, el);
+    if (isDyn(el) && has(ctx, /inactive|non-?active|other|unselected|not selected/)) {
+      lines.push(
+        ...pre,
+        `const total = await page.locator('${s}').count();`,
+        `expect(total).toBeGreaterThan(1);`,
+        `await expect(page.locator('${s}[${attr}="${q[2]}"]')).toHaveCount(total - 1);`
+      );
+    } else if (isDyn(el)) {
+      lines.push(...pre, `await expect(page.locator('${s}[${attr}="${q[2]}"]')).toHaveCount(1);`);
+    } else lines.push(...pre, `await expect(${loc(ctx, el)}).toHaveAttribute('${attr}', '${q[2]}');`);
+    return { variant, lines };
+  }
+
+  // role="x" or "ARIA roles (tablist, tab)"
+  if (has(ctx, /\brole/)) {
+    const roles = [...new Set(ctx.els.filter(e => isLiteralAttr(e.attrs.role)).map(e => attrInner(e.attrs.role)))];
+    const named = roles.filter(r => new RegExp(`\\b${r}\\b`).test(ctx.c));
+    if (!named.length) return null;
+    for (const r of named) {
+      const el = ctx.els.find(e => attrInner(e.attrs.role) === r && isLiteralAttr(e.attrs.role))!;
+      const pre = reveal(ctx, el);
+      if (pre === null) return null;
+      lines.push(...pre);
+      if (addressable(el) && el.testId) {
+        const count = isDyn(el) ? `await ${loc(ctx, el, 'all')}.count()` : '1';
+        lines.push(`await expect(page.locator('[role="${r}"]')).toHaveCount(${count});`);
+        lines.push(`await expect(${loc(ctx, el)}).toHaveAttribute('role', '${r}');`);
+      } else lines.push(`await expect(page.locator('[role="${r}"]').first()).toBeVisible();`);
+    }
+    return { variant, lines };
+  }
+
+  if (has(ctx, /aria-?controls|aria controls/)) {
+    const el = ctx.els.find(e => e.attrs['aria-controls'] && addressable(e));
+    if (!el) return null;
+    const pre = reveal(ctx, el);
+    if (pre === null) return null;
+    lines.push(...pre);
+    const ctl = loc(ctx, el);
+    if (el.attrs['aria-expanded'] !== undefined) {
+      // A collapsed control may point at a panel that is not rendered; an
+      // expanded one must point at a rendered panel.
+      lines.push(
+        `await ${ctl}.click();`,
+        `await expect(${ctl}).toHaveAttribute('aria-expanded', 'true');`,
+        `const target = await ${ctl}.getAttribute('aria-controls');`,
+        `expect(target).toBeTruthy();`,
+        `await expect(page.locator(\`[id="\${target}"]\`)).toBeVisible();`
+      );
+    } else {
+      // Without aria-expanded, every aria-controls reference must resolve to
+      // an element in the page (WAI-ARIA IDREF; axe: aria-valid-attr-value).
+      lines.push(
+        `const targets = await ${loc(ctx, el, 'all')}.evaluateAll(els => els.map(e => e.getAttribute('aria-controls')));`,
+        `expect(targets.length).toBeGreaterThan(0);`,
+        `for (const target of targets) await expect(page.locator(\`[id="\${target}"]\`), \`aria-controls="\${target}"\`).toHaveCount(1);`
+      );
+    }
+    return { variant, lines };
+  }
+
+  if (has(ctx, /aria-?expanded/)) {
+    const el = ctx.els.find(e => e.attrs['aria-expanded'] && addressable(e) && e.events.onClick);
+    if (!el) return null;
+    lines.push(`await expect(${loc(ctx, el)}).toHaveAttribute('aria-expanded', 'false');`);
+    if (has(ctx, /haspopup/) && isLiteralAttr(el.attrs['aria-haspopup'])) {
+      lines.push(`await expect(${loc(ctx, el)}).toHaveAttribute('aria-haspopup', '${attrInner(el.attrs['aria-haspopup'])}');`);
+    }
+    lines.push(`await ${loc(ctx, el)}.click();`, `await expect(${loc(ctx, el)}).toHaveAttribute('aria-expanded', 'true');`);
+    return { variant, lines };
+  }
+
+  if (has(ctx, /aria-?label/)) {
+    const holders = ctx.els.filter(e => e.attrs['aria-label'] !== undefined && addressable(e));
+    const named = allMatching(ctx, holders, 1).filter(e => [...ctx.w].some(w => elTokens(e).id.has(w) && !ctx.compWords.has(w)));
+    if (!named.length) return null;
+    for (const el of named) lines.push(`await expect(${loc(ctx, el)}).toHaveAttribute('aria-label', /\\S/);`);
+    return { variant, lines };
+  }
+
+  const current = ctx.c.match(/aria-(current|selected)/);
+  if (current) {
+    const m = markedCollection(ctx);
+    if (!m || m.attr !== `aria-${current[1]}`) return null;
+    return { variant, lines: [`expect(await ${markIndexExpr(ctx, m)}).toBeGreaterThanOrEqual(0);`] };
+  }
+  return null;
+});
+
+// --- styling ------------------------------------------------------------------------
+const STYLE_WORDS: Record<string, string[]> = {
+  highlight: ['active', 'selected', 'highlight', 'current'],
+  active: ['active', 'current'],
+  selected: ['selected'],
+  disabled: ['disabled'],
+  danger: ['danger', 'error'],
+  completed: ['completed'],
+  dragging: ['dragging']
+};
+
+rule('class-from-prop', ctx => {
+  for (const el of ctx.els) {
+    for (const part of el.classFromExpr) {
+      const prop = ctx.a.props.find(p => p.name === part.expr);
+      if (!prop) continue;
+      const union = [...prop.type.matchAll(/'([^']+)'/g)].map(m => m[1]);
+      if (!union.length) continue;
+      let values = union.filter(v => new RegExp(`\\b${reEsc(v)}\\b`).test(ctx.c));
+      if (!values.length && ctx.c.includes(prop.name.toLowerCase()) && has(ctx, /styl|class|appli/)) values = union;
+      if (!values.length) continue;
+      if (has(ctx, /default/) && values.length !== 1) continue;
+      const def = ctx.a.jsx.propDefaults[prop.name];
+      const plan: { variant: string; value: string }[] = [];
+      for (const v of values) {
+        const variant = variantWith(ctx, prop.name, x => x.replace(/^['"]|['"]$/g, '') === v) ?? (def === v ? variantWithout(ctx, prop.name) : null);
+        if (!variant) return null;
+        plan.push({ variant, value: v });
+      }
+      const pre = reveal(ctx, el);
+      if (pre === null || !addressable(el)) return null;
+      const lines: string[] = [];
+      plan.forEach((p, i) => {
+        if (i > 0) lines.push(goto(ctx, p.variant));
+        lines.push(...pre, `await expect(${loc(ctx, el)}).toHaveClass(/\\b${reEsc(part.prefix + p.value)}\\b/);`);
+      });
+      return { variant: plan[0].variant, lines };
+    }
+  }
+  return null;
+});
+
+rule('class-from-item', ctx => {
+  if (!has(ctx, /styl|class/)) return null;
+  for (const el of ctx.els) {
+    if (!isDyn(el) || !el.map || !addressable(el)) continue;
+    const part = el.classFromExpr.find(p => p.expr.startsWith(`${el.map!.item}.`) && el.ownInterpolations.includes(p.expr));
+    if (!part || score(ctx, el) < 1.5) continue;
+    return {
+      variant: 'default',
+      lines: [
+        `const cells = ${loc(ctx, el, 'all')};`,
+        `const n = await cells.count();`,
+        `expect(n).toBeGreaterThan(0);`,
+        `for (let i = 0; i < n; i++) {`,
+        `  const value = ((await cells.nth(i).textContent()) ?? '').trim();`,
+        `  await expect(cells.nth(i)).toHaveClass(new RegExp('\\\\b${reEsc(part.prefix)}' + value + '\\\\b'));`,
+        `}`
+      ]
+    };
+  }
+  return null;
+});
+
+rule('conditional-class', ctx => {
+  if (!has(ctx, /styl|highlight|\bactive\b|visual|danger|\bred\b|colou?r|completed/)) return null;
+  const wanted = new Set<string>();
+  for (const w of ctx.w) (STYLE_WORDS[w] ?? []).forEach(x => wanted.add(x));
+  if (!wanted.size) return null;
+
+  const cands: { el: JsxElement; cls: string; cond: string; s: number }[] = [];
+  for (const el of ctx.els) {
+    if (!addressable(el)) continue;
+    for (const lit of el.classLiterals) {
+      if (lit.cond.startsWith('!(')) continue;
+      if (![...wanted].some(w => lit.cls.includes(w))) continue;
+      cands.push({ el, cls: lit.cls, cond: lit.cond, s: score(ctx, el) });
+    }
+  }
+  cands.sort((x, y) => y.s - x.s);
+  const pick = cands[0];
+  if (!pick || pick.s < 1) return null;
+  const styleWords = [...Object.keys(STYLE_WORDS), 'styl', 'styling', 'style', 'visual', 'visually', 'red', 'colour', 'color', 'shows', 'show', 'current', 'button'];
+  if (uncovered(ctx, [pick.el], styleWords).length) return null;
+  const { el, cls, cond } = pick;
+  const clsRe = `/\\b${reEsc(cls)}\\b/`;
+  const s = sel(ctx, el);
+
+  // Applied when a prop is set, e.g. isDangerous ? 'btn-danger'
+  const byProp = propNames(ctx).find(p => refs(cond, p));
+  const itemId = el.map && new RegExp(`${el.map.item}\\.id`).test(cond);
+  if (byProp && !itemId) {
+    const variant = variantWith(ctx, byProp, v => v !== 'false');
+    if (!variant) return null;
+    const pre = reveal(ctx, el);
+    if (pre === null) return null;
+    const note = has(ctx, /\bred\b|colou?r|green|blue/)
+      ? [`// the colour comes from the ${cls} class; the harness loads no stylesheet, so the class is what is checked`]
+      : [];
+    return { variant, lines: [...pre, ...note, `await expect(${loc(ctx, el)}).toHaveClass(${clsRe});`] };
+  }
+  // Applied to the member whose id equals a prop, e.g. selectedId === option.id
+  if (byProp && itemId && el.testId?.raw.match(/\$\{\w+\.id\}$/)) {
+    const variant = variantWith(ctx, byProp, v => /^['"]/.test(v));
+    if (!variant) return null;
+    const pre = reveal(ctx, el);
+    if (pre === null) return null;
+    return {
+      variant,
+      lines: [
+        ...pre,
+        `const id = await prop<string>(page, '${byProp}');`,
+        `await expect(page.locator(\`[data-testid="${el.testId!.prefix}\${id}"]\`)).toHaveClass(${clsRe});`,
+        `await expect(page.locator('${s}.${cls}')).toHaveCount(1);`
+      ]
+    };
+  }
+  // Applied to disabled members, e.g. tab.disabled ? 'disabled'
+  if (/disabled/.test(cond) && el.attrs.disabled !== undefined) {
+    return {
+      variant: 'default',
+      lines: [
+        `const disabled = page.locator('${s}[disabled]');`,
+        `expect(await disabled.count()).toBeGreaterThan(0);`,
+        `for (let i = 0; i < await disabled.count(); i++) await expect(disabled.nth(i)).toHaveClass(${clsRe});`,
+        `await expect(page.locator('${s}:not([disabled])').first()).not.toHaveClass(${clsRe});`
+      ]
+    };
+  }
+  // Applied to exactly one member tracking current state
+  if (isDyn(el) && (ctx.stateNames.some(st => refs(cond, st)) || /current|index|active/i.test(cond) || propNames(ctx).some(p => refs(cond, p)))) {
+    if (cls === 'completed') return null;
+    const pre = reveal(ctx, el);
+    if (pre === null) return null;
+    const m = markedCollection(ctx);
+    const aligned = m && (m.el === el || (m.el.map && el.map && m.el.map.source === el.map.source));
+    // Use a setup where the current member is not the first one, so "the
+    // first item always has the class" cannot pass.
+    const variant = aligned ? laterVariant(ctx) ?? 'default' : 'default';
+    const lines = [...pre, `await expect(page.locator('${s}.${cls}')).toHaveCount(1);`];
+    if (aligned) {
+      lines.push(
+        `const current = await ${markIndexExpr(ctx, m!)};`,
+        variant === 'default' ? `expect(current).toBeGreaterThanOrEqual(0);` : `expect(current).toBeGreaterThan(0);`,
+        `await expect(${loc(ctx, el, 'all')}.nth(current)).toHaveClass(${clsRe});`
+      );
+    }
+    return { variant, lines };
+  }
+  return null;
+});
+
+// --- disabled controls --------------------------------------------------------------
+rule('prevent-when-disabled', ctx => {
+  if (!has(ctx, /disabled/) || !has(ctx, /prevent|n't (call|trigger|fire)|not (call|trigger|fire)|no .*callback/)) return null;
+  const variant = variantWith(ctx, 'disabled', v => v === 'true');
+  if (!variant) return null;
+  const target = ctx.els.find(e => addressable(e) && e.attrs.disabled !== undefined && firesOf(e).length);
+  if (!target) return null;
+  const cb = mentionedCallbacks(ctx)[0] ?? firesOf(target)[0];
+  return {
+    variant,
+    lines: [`await expect(${loc(ctx, target)}).toBeDisabled();`, `await ${loc(ctx, target)}.click({ force: true });`, calledLine(cb, true)]
+  };
+});
+
+rule('is-disabled', ctx => {
+  if (!has(ctx, /\bdisabled\b/) || has(ctx, /prevent|cannot|can't|styl|future|current/)) return null;
+  const holders = ctx.els.filter(e => e.attrs.disabled !== undefined && addressable(e) && !isDyn(e));
+  const el = best(ctx, holders, 2) ?? (holders.length === 1 && has(ctx, /disabled (prop|state)/) ? holders[0] : null);
+  if (!el) return null;
+  let variant = variantByWord(ctx);
+  if (!variant && has(ctx, /disabled (prop|state)|when disabled/)) variant = variantWith(ctx, 'disabled', v => v === 'true');
+  variant = variant ?? 'default';
+  const lines = [`await expect(${loc(ctx, el)}).toBeDisabled();`];
+  const pair = togglePair(ctx);
+  if (pair && pair.trigger === el && has(ctx, /clos|hidden/)) {
+    lines.push(`await ${loc(ctx, el)}.click({ force: true });`, `await expect(${loc(ctx, pair.panel, 'all')}).toHaveCount(0);`);
+  }
+  return { variant, lines };
+});
+
+// --- collections and their items ----------------------------------------------------
+function arrayPropFor(ctx: Ctx, el: JsxElement): string | null {
+  const props = ctx.a.props.filter(p => /\[\]|Array</.test(p.type));
+  if (el.map && props.some(p => p.name === el.map!.source)) return el.map.source;
+  // Derived collection (filtered/sorted): accept only when the criterion
+  // names the prop explicitly and says the items come from it.
+  if (!has(ctx, /from (the )?\w+ ?props?|from props|from \w+ prop/)) return null;
+  const named = props.find(p => new RegExp(`\\b${reEsc(p.name.toLowerCase())}\\b`).test(ctx.c));
+  return named?.name ?? null;
+}
+
+function itemFields(ctx: Ctx): string[] {
+  const out = new Set<string>();
+  for (const e of ctx.els) {
+    if (!e.map) continue;
+    for (const x of e.ownInterpolations) {
+      const m = x.match(new RegExp(`^${e.map.item}\\.(\\w+)$`));
+      if (m) out.add(m[1]);
+    }
+  }
+  return [...out];
+}
+
+rule('collection', ctx => {
+  const fields = itemFields(ctx).filter(f => ctx.w.has(canon(f)));
+  if (!fields.length && !has(ctx, /\beach\b|\ball\b|from (the )?\w* ?props?|multiple|list of|renders .*(items|rows|steps|tabs|options)/)) return null;
+  if (has(ctx, /icon|rotat|content type/) || mentionedCallbacks(ctx).length) return null;
+  const pool = ctx.els.filter(e => isDyn(e) && e.map && addressable(e));
+  const coll = best(ctx, pool, 1.5);
+  if (!coll) return null;
+  const siblingsAll = ctx.els.filter(e => e.map && coll.map && e.map.source === coll.map.source && addressable(e));
+  if (uncovered(ctx, withAncestors(ctx, siblingsAll), [...itemFields(ctx), 'item', 'each', 'multiple', 'list', 'from']).length) return null;
+  const pre = reveal(ctx, coll);
+  if (pre === null) return null;
+  const items = loc(ctx, coll, 'all');
+  const lines = [...pre];
+  const src = arrayPropFor(ctx, coll);
+  if (src && has(ctx, /\ball\b|from|each|multiple/)) {
+    lines.push(`const expected = await propList(page, '${src}');`, `await expect(${items}).toHaveCount(expected.length);`);
+    if (has(ctx, /multiple/)) lines.push(`expect(expected.length).toBeGreaterThan(1);`);
+  } else if (has(ctx, /multiple/)) lines.push(`expect(await ${items}.count()).toBeGreaterThan(1);`);
+  else lines.push(`expect(await ${items}.count()).toBeGreaterThan(0);`);
+
+  // Per-item text fields named by the criterion: "with a title", "with labels"
+  const siblings = ctx.els.filter(e => e.map && coll.map && e.map.source === coll.map.source);
+  for (const w of ctx.w) {
+    for (const e of siblings) {
+      const field = e.ownInterpolations.find(x => x === `${e.map!.item}.${w}`);
+      if (!field) continue;
+      // Assert on the nearest addressable element that renders the field.
+      let holder: JsxElement | null = e;
+      while (holder && !(addressable(holder) && isDyn(holder))) holder = holder.parent !== null ? ctx.els[holder.parent] : null;
+      if (!holder || !src || e.map!.source !== src) continue;
+      lines.push(
+        `const ${w}s = await propList<string>(page, '${src}', '${w}');`,
+        `for (let i = 0; i < ${w}s.length; i++) await expect(${loc(ctx, holder, 'all')}.nth(i)).toContainText(${w}s[i]);`
+      );
+      break;
+    }
+  }
+  // Other per-item parts named by the criterion: "with a toggle button"
+  for (const e of siblings) {
+    if (e === coll || !addressable(e) || !isDyn(e)) continue;
+    const { id, extra } = elTokens(e);
+    const hits = [...ctx.w].filter(w => (id.has(w) || extra.has(w)) && !ctx.compWords.has(w) && !elTokens(coll).id.has(w));
+    if (hits.length) lines.push(`await expect(${loc(ctx, e, 'all')}).toHaveCount(await ${items}.count());`);
+  }
+  return { variant: 'default', lines };
+});
+
+// --- empty / single variants ----------------------------------------------------------
+rule('degenerate-data', ctx => {
+  const want = has(ctx, /\bempty\b|no (data|items|rows|options|steps)/) ? 'empty' : has(ctx, /\bsingle\b|one item|one step/) ? 'single' : null;
+  if (!want) return null;
+  const variant = variants(ctx).find(v => v.name.includes(want))?.name;
+  if (!variant) return null;
+  const lines: string[] = [];
+  const empty = ctx.els.find(e => addressable(e) && !isDyn(e) && elTokens(e).id.has('empty'));
+  if (want === 'empty' && empty) {
+    const pre = reveal(ctx, empty);
+    if (pre === null) return null;
+    lines.push(...pre, `await expect(${loc(ctx, empty)}).toBeVisible();`);
+  }
+  const coll = best(ctx, ctx.els.filter(e => isDyn(e) && e.map && addressable(e) && !e.conditions.length), 1.5) ??
+    ctx.els.find(e => isDyn(e) && e.map && addressable(e) && !e.conditions.length);
+  if (coll) lines.push(`await expect(${loc(ctx, coll, 'all')}).toHaveCount(${want === 'empty' ? 0 : 1});`);
+  const root = ctx.els.find(e => addressable(e) && !e.conditions.length);
+  // Rendered without crashing. An empty container has no size, so check it
+  // is attached rather than visible.
+  if (root) lines.push(`await expect(${loc(ctx, root)}).toBeAttached();`);
+  return lines.length ? { variant, lines } : null;
+});
+
+// --- rendered values ---------------------------------------------------------------------
+rule('selected-value', ctx => {
+  if (!has(ctx, /selected/) || !has(ctx, /display|shows?|value/)) return null;
+  // const selected = options.find((opt) => opt.id === selectedId);
+  const m = ctx.a.source.match(/const\s+(\w+)\s*=\s*(\w+)\.find\(\s*\(?\s*(\w+)\s*\)?\s*=>\s*\3\.id\s*===\s*(\w+)\s*\)/);
+  if (!m) return null;
+  const [, local, array, , idProp] = m;
+  const el = ctx.els.find(e => addressable(e) && e.ownInterpolations.some(x => new RegExp(`\\b${local}\\??\\.(\\w+)`).test(x)));
+  if (!el) return null;
+  const field = el.ownInterpolations.map(x => x.match(new RegExp(`\\b${local}\\??\\.(\\w+)`))).find(Boolean)![1];
+  const variant = variantWith(ctx, idProp, v => /^['"]/.test(v));
+  if (!variant) return null;
+  const lines = [
+    `const id = await prop<string>(page, '${idProp}');`,
+    `const ids = await propList<string>(page, '${array}', 'id');`,
+    `const ${field}s = await propList<string>(page, '${array}', '${field}');`,
+    `await expect(${loc(ctx, el)}).toHaveText(${field}s[ids.indexOf(id)]);`
+  ];
+  const fallback = propNames(ctx).find(p => ctx.c.includes(p.toLowerCase()) && el.ownInterpolations.some(x => refs(x, p)));
+  const without = fallback ? variants(ctx).find(v => v.props[idProp] === undefined && v.props[fallback] !== undefined && !/empty/.test(v.name)) : null;
+  if (fallback && without) {
+    lines.push(
+      `// nothing selected: the ${fallback} is shown instead`,
+      goto(ctx, without.name),
+      `await expect(${loc(ctx, el)}).toHaveText(await prop<string>(page, '${fallback}'));`
+    );
+  }
+  return { variant, lines };
+});
+
+rule('renders-prop', ctx => {
+  if (!has(ctx, /display|render|\bshows?\b|\btext\b|label|title|content|customi[sz]|value/)) return null;
+  const props = mentionedProps(ctx).filter(p => !ctx.a.callbacks.some(c => c.name === p));
+  if (!props.length) return null;
+  const holders = ctx.els
+    .filter(e => addressable(e) && !unreachable(ctx, e) && props.some(p => e.ownInterpolations.some(x => refs(x, p))))
+    .sort((x, y) => props.filter(p => y.ownInterpolations.some(i => refs(i, p))).length - props.filter(p => x.ownInterpolations.some(i => refs(i, p))).length);
+  if (!holders.length || uncovered(ctx, withAncestors(ctx, [holders[0]]), ['from', 'button', 'text']).length) return null;
+  const lines: string[] = [];
+  let variant = 'default';
+  for (const p of props) {
+    const el = holders.find(e => e.ownInterpolations.some(x => refs(x, p)));
+    if (!el) continue;
+    const v = variantWith(ctx, p);
+    if (!v) return null;
+    variant = v;
+    const pre = reveal(ctx, el);
+    if (pre === null) return null;
+    lines.push(...pre);
+    const direct = el.ownInterpolations.includes(p);
+    const value = literalOf(ctx, v, p);
+    if (value === null) {
+      lines.push(`await expect(${loc(ctx, el)}).toBeVisible();`, `await expect(${loc(ctx, el)}).not.toBeEmpty();`);
+    } else if (direct) {
+      lines.push(`await expect(${loc(ctx, el)}).toContainText(String(await prop(page, '${p}')));`);
+    } else {
+      // p is one operand of a larger expression (e.g. selected?.label || placeholder)
+      lines.push(`await expect(${loc(ctx, el)}).toContainText(String(await prop(page, '${p}')));`);
+    }
+  }
+  return lines.length ? { variant, lines } : null;
+});
+
+rule('present', ctx => {
+  if (!has(ctx, /render|display|\bshows?\b|visible|present|contain/)) return null;
+  if (has(ctx, /icon|rotat|animat|format|locale|sort|centered|ellipsis|maximum/)) return null;
+  const found = allMatching(ctx, ctx.els, 2).filter(e => !unreachable(ctx, e)).filter(e => {
+    const { id } = elTokens(e);
+    return [...ctx.w].some(w => id.has(w) && !ctx.compWords.has(w));
+  });
+  if (!found.length) return null;
+  // Keep only the best-scoring elements, and every criterion noun must be
+  // accounted for by one of them; otherwise the claim is about something
+  // this test would not check.
+  const top = Math.max(...found.map(e => score(ctx, e)));
+  const chosen = found.filter(e => score(ctx, e) >= top - 1).slice(0, 4);
+  if (uncovered(ctx, chosen, ['input', 'item', 'number']).length) return null;
+  const lines: string[] = [];
+  const seen = new Set<string>();
+  for (const el of chosen) {
+    if (seen.has(sel(ctx, el))) continue;
+    seen.add(sel(ctx, el));
+    const pre = reveal(ctx, el);
+    if (pre === null) return null;
+    lines.push(...pre, `await expect(${isDyn(el) ? loc(ctx, el, 'all') + '.first()' : loc(ctx, el)}).toBeVisible();`);
+  }
+  return { variant: 'default', lines };
+});
+
+// --- callbacks ------------------------------------------------------------------------
+rule('callback', ctx => {
+  const named = mentionedCallbacks(ctx);
+  if (!named.length && !(has(ctx, /callback|handler/) && ctx.a.callbacks.length === 1)) return null;
+  const cb = named[0] ?? ctx.a.callbacks[0].name;
+  const negative = has(ctx, /not (called|fired|triggered)|n't (call|fire|trigger)|without/);
+  if (negative) return null;
+  const firing = ctx.els.filter(e => addressable(e) && firesOf(e).includes(cb) && (e.events.onClick || e.events.onChange));
+  if (!firing.length) return null;
+  const rest = new Set([...ctx.w].filter(w => !splitWords(cb).map(canon).includes(w)));
+  const target = best(ctx, firing, 1, rest) ?? firing.find(e => !e.attrs.disabled) ?? firing[0];
+  const pre = reveal(ctx, target);
+  if (pre === null) return null;
+
+  const t = `page.locator('${sel(ctx, target)}:not([disabled])')${isDyn(target) ? '.first()' : ''}`;
+  const lines = [...pre];
+  if (inputType(target) === 'checkbox') lines.push(`await ${t}.check();`);
+  else lines.push(`await ${t}.click();`);
+
+  const idArg = /\bwith (the )?(\w+ )?(id|data|row|option|item|selected)\b/.test(ctx.c) && isDyn(target) && /\$\{\w+\.id\}$/.test(target.testId!.raw);
+  if (idArg) {
+    const p = ctx.a.callbacks.find(c => c.name === cb);
+    lines.splice(
+      pre.length,
+      0,
+      `const id = (await ${t}.getAttribute('data-testid'))!.slice('${target.testId!.prefix}'.length);`
+    );
+    lines.push(`const calls = await callArgs(page, '${cb}');`, `expect(calls).toHaveLength(1);`);
+    lines.push(cbParamIsPrimitive(p) ? `expect(calls[0][0]).toBe(id);` : `expect(calls[0][0]).toMatchObject({ id });`);
+  } else lines.push(calledLine(cb));
+  return { variant: 'default', lines };
+});
+
+const ORDER = [
+  'render-when-prop', 'unique-testids', 'keyboard-toggle', 'columns', 'aria', 'search-filter', 'quoted-text',
+  'file-upload', 'form', 'filter-by-prop', 'select-all', 'multi-select', 'bulk-action', 'without-triggering',
+  'prevent-when-disabled', 'is-disabled', 'close-action', 'disclosure', 'navigation', 'class-from-prop',
+  'class-from-item', 'conditional-class', 'collection', 'degenerate-data', 'selected-value', 'renders-prop',
+  'present', 'callback'
 ];
+rules.sort((x, y) => ORDER.indexOf(x[0]) - ORDER.indexOf(y[0]));
+
+// ---------------------------------------------------------------------------
+// entry point
+// ---------------------------------------------------------------------------
 
 /**
  * Turn one acceptance criterion into a real Playwright assertion.
  *
- * Returns null when no rule can produce a meaningful assertion. The caller
- * MUST then emit test.fixme() rather than an empty test body, so that
- * unimplemented criteria are visibly pending instead of silently passing.
+ * Returns null when no rule can produce an assertion of the specific claim.
+ * The caller MUST then emit test.fixme() rather than an empty test body.
  */
-export function synthesize(
-  analysis: ComponentAnalysis,
-  criterion: string
-): SynthesizedAssertion | null {
-  const variant = selectVariant(criterion, analysis.name);
+export function synthesize(analysis: ComponentAnalysis, criterion: string): SynthesizedAssertion | null {
+  const fx = readFixtures()[analysis.name] ?? { variants: [], controlled: [] };
+  const ctx: Ctx = {
+    a: analysis,
+    raw: criterion,
+    c: criterion.toLowerCase(),
+    w: new Set(words(criterion)),
+    els: analysis.jsx.elements,
+    fx,
+    compWords: new Set(splitWords(analysis.name).map(canon)),
+    stateNames: Object.keys(analysis.jsx.setters)
+  };
 
-  for (const rule of rules) {
-    if (!rule.matches(criterion, analysis)) continue;
-    const built = rule.build(criterion, analysis);
-    if (built) {
-      // Override with smarter variant selection for certain patterns
-      if (criterion.toLowerCase().includes('empty') || criterion.toLowerCase().includes('no data')) {
-        built.variant = 'empty';
-      } else if (criterion.toLowerCase().includes('disabled')) {
-        built.variant = 'disabled';
-      } else {
-        built.variant = variant;
-      }
-      return built;
-    }
+  for (const [name, fn] of rules) {
+    const out = fn(ctx);
+    if (!out || !out.lines.length) continue;
+    if (!variantExists(ctx, out.variant) && out.variant !== 'default') continue;
+    return {
+      rule: name,
+      variant: out.variant,
+      before: out.before ?? [],
+      body: out.lines.join('\n').split('\n').join('\n    ')
+    };
   }
   return null;
 }

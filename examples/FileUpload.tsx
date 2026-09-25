@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 
 interface FileUploadProps {
   onUpload: (files: File[]) => void;
@@ -18,6 +18,7 @@ export const FileUpload: React.FC<FileUploadProps> = ({
   const [isDragging, setIsDragging] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   const validateFiles = (files: File[]): boolean => {
     if (!multiple && files.length > 1) {
@@ -82,9 +83,14 @@ export const FileUpload: React.FC<FileUploadProps> = ({
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
+        onClick={(e) => {
+          // Clicks on the input itself already open the picker.
+          if (e.target !== inputRef.current) inputRef.current?.click();
+        }}
       >
         <p>Drag files here or click to select</p>
         <input
+          ref={inputRef}
           data-testid="file-input"
           type="file"
           onChange={handleInputChange}

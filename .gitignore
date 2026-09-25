@@ -1,6 +1,5 @@
 # Dependencies
 node_modules/
-package-lock.json
 yarn.lock
 
 # Build output
@@ -30,8 +29,7 @@ npm-debug.log*
 .DS_Store
 Thumbs.db
 
-# Test artifacts
-tests/e2e/*.spec.ts
+# Test artifacts (generated specs in tests/e2e ARE committed so judges can read them)
 playwright-report/
 test-results/
 .playwright/

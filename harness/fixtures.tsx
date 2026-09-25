@@ -58,7 +58,9 @@ export const fixtures: Record<string, Record<string, Fixture>> = {
   Button: {
     default: { props: { label: 'Click me', onClick: spy('onClick') } },
     disabled: { props: { label: 'Click me', onClick: spy('onClick'), disabled: true } },
-    secondary: { props: { label: 'Click me', onClick: spy('onClick'), variant: 'secondary' } }
+    secondary: { props: { label: 'Click me', onClick: spy('onClick'), variant: 'secondary' } },
+    small: { props: { label: 'Click me', onClick: spy('onClick'), size: 'small' } },
+    large: { props: { label: 'Click me', onClick: spy('onClick'), size: 'large' } }
   },
   Accordion: {
     default: { props: { items: accordionItems, onItemToggle: spy('onItemToggle') } },
@@ -75,15 +77,19 @@ export const fixtures: Record<string, Record<string, Fixture>> = {
     default: { props: { steps: stepperSteps, currentStep: 's1', onStepChange: spy('onStepChange') } },
     middle: { props: { steps: stepperSteps, currentStep: 's2', onStepChange: spy('onStepChange') } },
     last: { props: { steps: stepperSteps, currentStep: 's3', onStepChange: spy('onStepChange') } },
-    locked: { props: { steps: stepperSteps, currentStep: 's1', onStepChange: spy('onStepChange'), disableNavigation: true } }
+    locked: { props: { steps: stepperSteps, currentStep: 's2', onStepChange: spy('onStepChange'), disableNavigation: true } },
+    single: { props: { steps: [stepperSteps[0]], onStepChange: spy('onStepChange') } },
+    empty: { props: { steps: [], onStepChange: spy('onStepChange') } }
   },
   DataTable: {
     default: { props: { data: tableRows, onRowClick: spy('onRowClick'), onDelete: spy('onDelete') } },
     empty: { props: { data: [], onRowClick: spy('onRowClick'), onDelete: spy('onDelete') } },
-    filtered: { props: { data: tableRows, filterStatus: 'active', onDelete: spy('onDelete') } }
+    filtered: { props: { data: tableRows, filterStatus: 'active', onDelete: spy('onDelete') } },
+    filteredInactive: { props: { data: tableRows, filterStatus: 'inactive', onDelete: spy('onDelete') } },
+    filteredPending: { props: { data: tableRows, filterStatus: 'pending', onDelete: spy('onDelete') } }
   },
   Modal: {
-    default: { props: { isOpen: true, title: 'Confirm action', children: <p>Modal body</p>, onClose: spy('onClose'), onConfirm: spy('onConfirm') } },
+    default: { props: { isOpen: true, title: 'Confirm action', children: <p>Modal body</p>, onClose: spy('onClose'), onConfirm: spy('onConfirm'), confirmText: 'Yes, continue', cancelText: 'Not now' } },
     closed: { props: { isOpen: false, title: 'Confirm action', children: <p>Modal body</p>, onClose: spy('onClose') } },
     dangerous: { props: { isOpen: true, title: 'Delete item', children: <p>Cannot be undone</p>, onClose: spy('onClose'), onConfirm: spy('onConfirm'), isDangerous: true } }
   },
@@ -97,7 +103,9 @@ export const fixtures: Record<string, Record<string, Fixture>> = {
   },
   FileUpload: {
     default: { props: { onUpload: spy('onUpload'), onError: spy('onError') } },
-    multiple: { props: { onUpload: spy('onUpload'), onError: spy('onError'), multiple: true } }
+    multiple: { props: { onUpload: spy('onUpload'), onError: spy('onError'), multiple: true } },
+    limited: { props: { onUpload: spy('onUpload'), onError: spy('onError'), maxSize: 16 } },
+    typed: { props: { onUpload: spy('onUpload'), onError: spy('onError'), accept: '.png,.jpg' } }
   },
   Pagination: {
     default: { props: { currentPage: 1, totalPages: 5, onPageChange: spy('onPageChange') } },
@@ -106,6 +114,21 @@ export const fixtures: Record<string, Record<string, Fixture>> = {
   },
   Tooltip: {
     default: { props: { content: 'Helpful hint', children: <button>Hover me</button>, delay: 0 } },
-    bottom: { props: { content: 'Helpful hint', children: <button>Hover me</button>, position: 'bottom', delay: 0 } }
+    bottom: { props: { content: 'Helpful hint', children: <button>Hover me</button>, position: 'bottom', delay: 0 } },
+    left: { props: { content: 'Helpful hint', children: <button>Hover me</button>, position: 'left', delay: 0 } },
+    right: { props: { content: 'Helpful hint', children: <button>Hover me</button>, position: 'right', delay: 0 } },
+    delayed: { props: { content: 'Helpful hint', children: <button>Hover me</button>, delay: 600 } }
   }
+};
+
+/**
+ * Controlled components: the harness plays the role of the parent that owns
+ * the state. When the named callback fires, the returned props are merged
+ * into the component's props and it re-renders, exactly as a real parent
+ * would do with useState. Without this, "clicking X closes the modal" could
+ * never be observed, because Modal's visibility is owned by its parent.
+ */
+export const controlled: Record<string, Record<string, (...args: any[]) => Record<string, unknown>>> = {
+  Modal: { onClose: () => ({ isOpen: false }) },
+  Pagination: { onPageChange: (page: number) => ({ currentPage: page }) }
 };

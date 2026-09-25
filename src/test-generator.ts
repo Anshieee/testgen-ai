@@ -1,16 +1,16 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { GeneratedTest, UserStory } from './types';
-import { BobAgent } from './bob-agent';
+import { SpecWriter } from './spec-writer';
 import { ComponentParser } from './component-parser';
 
 export class TestGenerator {
-  private bobAgent: BobAgent;
+  private writer: SpecWriter;
   private componentParser: ComponentParser;
   private outputDir: string;
 
   constructor(outputDir: string = 'tests/e2e') {
-    this.bobAgent = new BobAgent();
+    this.writer = new SpecWriter();
     this.componentParser = new ComponentParser();
     this.outputDir = outputDir;
 
@@ -29,7 +29,7 @@ export class TestGenerator {
     const componentAnalysis = this.componentParser.parseComponent(componentPath);
     const userStory = this.parseUserStory(userStoryPath);
 
-    const bobResponse = await this.bobAgent.generateTests({
+    const spec = this.writer.generate({
       componentCode,
       componentAnalysis,
       userStory
@@ -37,19 +37,19 @@ export class TestGenerator {
 
     const fileName = `${componentAnalysis.name}.spec.ts`;
     const outputPath = path.join(this.outputDir, fileName);
-    fs.writeFileSync(outputPath, bobResponse.testCode, 'utf-8');
+    fs.writeFileSync(outputPath, spec.testCode, 'utf-8');
 
-    const testCount = this.countTests(bobResponse.testCode);
+    const testCount = this.countTests(spec.testCode);
 
     return {
       fileName,
-      content: bobResponse.testCode,
+      content: spec.testCode,
       testCount,
-      coverage: bobResponse.testCases,
-      implemented: bobResponse.implemented,
-      deferred: bobResponse.deferred,
+      coverage: spec.testCases,
+      implemented: spec.implemented,
+      deferred: spec.deferred,
       durationMs: Date.now() - startedAt,
-      source: bobResponse.source
+      source: spec.source
     };
   }
 
@@ -142,7 +142,7 @@ export class TestGenerator {
         results.push(result);
         console.log(
           `  ${componentName}: ${result.implemented.length} asserted, ` +
-            `${result.deferred.length} pending, ${result.durationMs}ms (${result.source})`
+            `${result.deferred.length} pending, ${result.durationMs}ms`
         );
       } catch (error) {
         console.error(`  FAILED ${componentName}:`, error);

@@ -1,0 +1,239 @@
+{
+  "testDir": "tests/e2e",
+  "caught": 27,
+  "total": 28,
+  "results": [
+    {
+      "component": "Accordion",
+      "description": "allowMultiple ignored (always single mode)",
+      "caught": true,
+      "by": [
+        "Multiple item mode (allowMultiple=true): multiple items can be expanded"
+      ]
+    },
+    {
+      "component": "Accordion",
+      "description": "onItemToggle never called",
+      "caught": true,
+      "by": [
+        "Calls onItemToggle callback when item is toggled"
+      ]
+    },
+    {
+      "component": "Accordion",
+      "description": "aria-expanded stuck at false",
+      "caught": true,
+      "by": [
+        "Clicking button toggles item expanded state",
+        "Uses aria-expanded attribute for accessibility",
+        "Uses aria-controls for semantic associations"
+      ]
+    },
+    {
+      "component": "Button",
+      "description": "disabled prop not forwarded",
+      "caught": true,
+      "by": [
+        "Button displays disabled state when disabled prop is true",
+        "Button prevents click handler when disabled"
+      ]
+    },
+    {
+      "component": "Button",
+      "description": "variant class hard-coded",
+      "caught": true,
+      "by": [
+        "Button supports primary and secondary variants"
+      ]
+    },
+    {
+      "component": "DataTable",
+      "description": "bulk delete removes every row, not just selected",
+      "caught": true,
+      "by": [
+        "Delete Selected button bulk deletes all selected rows"
+      ]
+    },
+    {
+      "component": "DataTable",
+      "description": "row checkbox click also triggers onRowClick",
+      "caught": true,
+      "by": [
+        "Clicking on a row selects it visually without triggering onRowClick during checkbox interaction"
+      ]
+    },
+    {
+      "component": "DataTable",
+      "description": "status filter ignored",
+      "caught": true,
+      "by": [
+        "Allows filtering by status prop (active, inactive, pending, all)"
+      ]
+    },
+    {
+      "component": "DataTable",
+      "description": "onDelete receives the row index instead of its id",
+      "caught": true,
+      "by": [
+        "Delete button on each row triggers onDelete callback with row id"
+      ]
+    },
+    {
+      "component": "Dropdown",
+      "description": "menu stays open after selecting an option",
+      "caught": true,
+      "by": [
+        "Clicking option selects it and closes menu",
+        "Closes menu when option is selected"
+      ]
+    },
+    {
+      "component": "Dropdown",
+      "description": "search box does not filter",
+      "caught": true,
+      "by": [
+        "Search input filters options by label",
+        "Shows \"No options found\" when no matches",
+        "Search input updates filter in real-time"
+      ]
+    },
+    {
+      "component": "Dropdown",
+      "description": "click outside no longer closes the menu",
+      "caught": true,
+      "by": [
+        "Closes menu when clicking outside dropdown"
+      ]
+    },
+    {
+      "component": "FileUpload",
+      "description": "maxSize off by one (rejects a file of exactly maxSize)",
+      "caught": true,
+      "by": [
+        "Validates against maxSize prop"
+      ]
+    },
+    {
+      "component": "FileUpload",
+      "description": "remove button does not remove the file",
+      "caught": true,
+      "by": [
+        "Remove button deletes file from selection"
+      ]
+    },
+    {
+      "component": "FileUpload",
+      "description": "error not cleared after a valid selection",
+      "caught": true,
+      "by": [
+        "Error message clears when valid files selected"
+      ]
+    },
+    {
+      "component": "LoginForm",
+      "description": "required-field validation removed",
+      "caught": true,
+      "by": [
+        "Form requires both email and password",
+        "Form displays error messages"
+      ]
+    },
+    {
+      "component": "LoginForm",
+      "description": "onSubmit arguments swapped",
+      "caught": true,
+      "by": [
+        "Form calls onSubmit with correct credentials"
+      ]
+    },
+    {
+      "component": "LoginForm",
+      "description": "inputs stay enabled while loading",
+      "caught": true,
+      "by": [
+        "Form is disabled during submission",
+        "Submit button shows loading state"
+      ]
+    },
+    {
+      "component": "Modal",
+      "description": "overlay click no longer closes",
+      "caught": true,
+      "by": [
+        "Clicking overlay background closes modal"
+      ]
+    },
+    {
+      "component": "Modal",
+      "description": "clicks inside the dialog bubble to the overlay and close it",
+      "caught": true,
+      "by": [
+        "Clicking inside modal content doesn't close modal"
+      ]
+    },
+    {
+      "component": "Modal",
+      "description": "cancel button confirms instead of closing",
+      "caught": true,
+      "by": [
+        "Cancel button closes modal without confirming"
+      ]
+    },
+    {
+      "component": "Pagination",
+      "description": "Next skips a page",
+      "caught": true,
+      "by": [
+        "Next button navigates to next page when enabled"
+      ]
+    },
+    {
+      "component": "Pagination",
+      "description": "Previous enabled on the first page",
+      "caught": true,
+      "by": [
+        "Previous button is disabled when on first page"
+      ]
+    },
+    {
+      "component": "Stepper",
+      "description": "Previous not disabled on the first step",
+      "caught": true,
+      "by": [
+        "First step has Previous button disabled"
+      ]
+    },
+    {
+      "component": "Stepper",
+      "description": "current step also marked completed",
+      "caught": true,
+      "by": [
+        "Previous steps marked as completed with checkmark"
+      ]
+    },
+    {
+      "component": "Tabs",
+      "description": "disabled tabs can be activated",
+      "caught": false,
+      "by": []
+    },
+    {
+      "component": "Tooltip",
+      "description": "delay prop ignored (always 200ms)",
+      "caught": true,
+      "by": [
+        "Tooltip appears on mouse enter after delay",
+        "Delay can be customized via delay prop"
+      ]
+    },
+    {
+      "component": "Tooltip",
+      "description": "tooltip does not hide on mouse leave",
+      "caught": true,
+      "by": [
+        "Tooltip disappears on mouse leave",
+        "Multiple hover events handled correctly"
+      ]
+    }
+  ]
+}

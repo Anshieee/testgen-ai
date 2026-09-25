@@ -28,8 +28,6 @@ export const Tabs: React.FC<TabsProps> = ({
     }
   };
 
-  const activeTabContent = tabs.find((t) => t.id === activeTab);
-
   return (
     <div data-testid="tabs" className="tabs">
       <div data-testid="tab-list" className="tab-list" role="tablist">
@@ -39,6 +37,7 @@ export const Tabs: React.FC<TabsProps> = ({
             data-testid={`tab-${tab.id}`}
             role="tab"
             aria-selected={activeTab === tab.id}
+            id={`tab-${tab.id}`}
             aria-controls={`panel-${tab.id}`}
             disabled={tab.disabled}
             onClick={() => handleTabClick(tab.id)}
@@ -51,14 +50,21 @@ export const Tabs: React.FC<TabsProps> = ({
         ))}
       </div>
 
-      <div
-        data-testid={`panel-${activeTab}`}
-        id={`panel-${activeTab}`}
-        role="tabpanel"
-        className="tab-panel"
-      >
-        {activeTabContent?.content}
-      </div>
+      {/* Every tab's panel exists so each aria-controls points at a real element;
+          inactive panels are hidden (WAI-ARIA tabs pattern). */}
+      {tabs.map((tab) => (
+        <div
+          key={tab.id}
+          data-testid={`panel-${tab.id}`}
+          id={`panel-${tab.id}`}
+          role="tabpanel"
+          aria-labelledby={`tab-${tab.id}`}
+          hidden={activeTab !== tab.id}
+          className="tab-panel"
+        >
+          {activeTab === tab.id ? tab.content : null}
+        </div>
+      ))}
     </div>
   );
 };

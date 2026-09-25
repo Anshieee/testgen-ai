@@ -1,4 +1,4 @@
-export { BobAgent } from './bob-agent';
+export { SpecWriter } from './spec-writer';
 export { ComponentParser } from './component-parser';
 export { TestGenerator } from './test-generator';
 export type {
@@ -8,6 +8,6 @@ export type {
   HandlerDefinition,
   UserStory,
   GeneratedTest,
-  BobAgentRequest,
-  BobAgentResponse
+  SpecRequest,
+  SpecResult
 } from './types';

@@ -1,5 +1,11 @@
+import type { JsxFacts } from './jsx-analysis';
+
 export interface ComponentAnalysis {
   name: string;
+  /** Raw component source. */
+  source: string;
+  /** Structural JSX facts: elements, events, gating, class conditions. */
+  jsx: JsxFacts;
   path: string;
   imports: string[];
   props: PropDefinition[];
@@ -68,22 +74,22 @@ export interface GeneratedTest {
   /** Wall-clock milliseconds for this component's generation. */
   durationMs: number;
   /** Which path produced the tests. */
-  source: 'bob-api' | 'static-analysis';
+  source: 'static-analysis';
 }
 
-export interface BobAgentRequest {
+export interface SpecRequest {
   componentCode: string;
   componentAnalysis: ComponentAnalysis;
   userStory: UserStory;
   existingTests?: string;
 }
 
-export interface BobAgentResponse {
+export interface SpecResult {
   testCode: string;
   explanation: string;
   testCases: string[];
   implemented: string[];
   deferred: string[];
-  source: 'bob-api' | 'static-analysis';
+  source: 'static-analysis';
   suggestedImprovements: string[];
 }
