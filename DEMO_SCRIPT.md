@@ -57,6 +57,8 @@ npm test
 
 **Show** `reports/mutation-generated.json` or the log output: `caught 27 of 28 planted bugs`
 
+**Say:** "Our first version produced 63 green tests. Against the same 28 bugs, they caught 3. That's the trap we built this to get out of."
+
 **Bonus beat:** "It also found two real bugs in components *we* wrote by hand: a drop zone that says 'click to select' but doesn't open the picker, and tabs whose `aria-controls` point at elements that don't exist." Show the git diff of the fix.
 
 ---

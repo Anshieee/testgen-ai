@@ -1,0 +1,181 @@
+{
+  "testDir": "tests/e2e-baseline",
+  "caught": 3,
+  "total": 28,
+  "results": [
+    {
+      "component": "Accordion",
+      "description": "allowMultiple ignored (always single mode)",
+      "caught": false,
+      "by": []
+    },
+    {
+      "component": "Accordion",
+      "description": "onItemToggle never called",
+      "caught": true,
+      "by": [
+        "Calls onItemToggle callback when item is toggled"
+      ]
+    },
+    {
+      "component": "Accordion",
+      "description": "aria-expanded stuck at false",
+      "caught": false,
+      "by": []
+    },
+    {
+      "component": "Button",
+      "description": "disabled prop not forwarded",
+      "caught": true,
+      "by": [
+        "Button prevents click handler when disabled"
+      ]
+    },
+    {
+      "component": "Button",
+      "description": "variant class hard-coded",
+      "caught": false,
+      "by": []
+    },
+    {
+      "component": "DataTable",
+      "description": "bulk delete removes every row, not just selected",
+      "caught": false,
+      "by": []
+    },
+    {
+      "component": "DataTable",
+      "description": "row checkbox click also triggers onRowClick",
+      "caught": false,
+      "by": []
+    },
+    {
+      "component": "DataTable",
+      "description": "status filter ignored",
+      "caught": false,
+      "by": []
+    },
+    {
+      "component": "DataTable",
+      "description": "onDelete receives the row index instead of its id",
+      "caught": false,
+      "by": []
+    },
+    {
+      "component": "Dropdown",
+      "description": "menu stays open after selecting an option",
+      "caught": false,
+      "by": []
+    },
+    {
+      "component": "Dropdown",
+      "description": "search box does not filter",
+      "caught": true,
+      "by": [
+        "Shows \"No options found\" when no matches"
+      ]
+    },
+    {
+      "component": "Dropdown",
+      "description": "click outside no longer closes the menu",
+      "caught": false,
+      "by": []
+    },
+    {
+      "component": "FileUpload",
+      "description": "maxSize off by one (rejects a file of exactly maxSize)",
+      "caught": false,
+      "by": []
+    },
+    {
+      "component": "FileUpload",
+      "description": "remove button does not remove the file",
+      "caught": false,
+      "by": []
+    },
+    {
+      "component": "FileUpload",
+      "description": "error not cleared after a valid selection",
+      "caught": false,
+      "by": []
+    },
+    {
+      "component": "LoginForm",
+      "description": "required-field validation removed",
+      "caught": false,
+      "by": []
+    },
+    {
+      "component": "LoginForm",
+      "description": "onSubmit arguments swapped",
+      "caught": false,
+      "by": []
+    },
+    {
+      "component": "LoginForm",
+      "description": "inputs stay enabled while loading",
+      "caught": false,
+      "by": []
+    },
+    {
+      "component": "Modal",
+      "description": "overlay click no longer closes",
+      "caught": false,
+      "by": []
+    },
+    {
+      "component": "Modal",
+      "description": "clicks inside the dialog bubble to the overlay and close it",
+      "caught": false,
+      "by": []
+    },
+    {
+      "component": "Modal",
+      "description": "cancel button confirms instead of closing",
+      "caught": false,
+      "by": []
+    },
+    {
+      "component": "Pagination",
+      "description": "Next skips a page",
+      "caught": false,
+      "by": []
+    },
+    {
+      "component": "Pagination",
+      "description": "Previous enabled on the first page",
+      "caught": false,
+      "by": []
+    },
+    {
+      "component": "Stepper",
+      "description": "Previous not disabled on the first step",
+      "caught": false,
+      "by": []
+    },
+    {
+      "component": "Stepper",
+      "description": "current step also marked completed",
+      "caught": false,
+      "by": []
+    },
+    {
+      "component": "Tabs",
+      "description": "disabled tabs can be activated",
+      "caught": false,
+      "by": []
+    },
+    {
+      "component": "Tooltip",
+      "description": "delay prop ignored (always 200ms)",
+      "caught": false,
+      "by": []
+    },
+    {
+      "component": "Tooltip",
+      "description": "tooltip does not hide on mouse leave",
+      "caught": false,
+      "by": []
+    }
+  ]
+}

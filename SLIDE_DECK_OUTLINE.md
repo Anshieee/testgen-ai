@@ -43,6 +43,8 @@ Show 3–4 mutations and the test that caught each one:
 - `file.size > maxSize` → `>=`: caught by "Validates against maxSize prop"
 - `onSubmit(email, password)` swapped: caught by "Form calls onSubmit with correct credentials"
 
+**Before/after (same 28 bugs):** our v1 template generator produced 63 passing tests that caught **3**. The grounded generator's 138 passing tests catch **27**. Green is not the same as useful.
+
 **Plus:** it found 2 real bugs in components we wrote by hand (drop zone click did nothing; tabs' `aria-controls` pointed at missing elements).
 
 ### 7 · Built with IBM Bob

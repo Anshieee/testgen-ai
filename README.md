@@ -40,6 +40,15 @@ A passing suite proves nothing if the tests would also pass on broken code. `scr
 
 A bug counts as **caught** only if a test that passes on the correct component fails on the mutated one. The full per-bug report is in `reports/mutation-generated.json`.
 
+**Before vs after.** Our first version generated tests from regex templates. Its specs are kept in `tests/e2e-baseline/`. Against the same 28 planted bugs:
+
+| | Passing tests | Planted bugs caught |
+|---|---|---|
+| v1: template-based (`tests/e2e-baseline/`) | 63 | **3 of 28** |
+| v2: grounded in the JSX analysis (`tests/e2e/`) | 138 | **27 of 28** |
+
+v1's suite looked healthy, 63 green tests, and missed 25 of the 28 bugs. That's the problem this project exists to fix. (v1 also had 19 tests failing on the correct components, partly because the harness changed underneath it. Failing tests can't count as catches, so they're excluded for both versions.)
+
 **The one miss:** removing the JavaScript guard that stops disabled tabs from activating. Disabled tabs are native `<button disabled>` elements, and browsers never deliver clicks to those, so this change can't be observed through the UI. The generated test does click the disabled tab and confirms nothing happens; the guard is just redundant with the `disabled` attribute.
 
 ### It found two real bugs in our own sample components
@@ -118,7 +127,8 @@ Add fixture variants for your component in `harness/fixtures.tsx` so tests can e
 npm run testgen:all                               # 157 criteria -> 138 asserted, 19 pending
 npm test                                          # 138 passed, 19 skipped (fixme)
 npx ts-node scripts/summarize-results.ts          # tally from test-results/results.json
-npx ts-node scripts/mutation-check.ts tests/e2e generated   # planted-bug report -> reports/
+npx ts-node scripts/mutation-check.ts tests/e2e generated           # 27 of 28 -> reports/mutation-generated.json
+npx ts-node scripts/mutation-check.ts tests/e2e-baseline baseline   # v1: 3 of 28 -> reports/mutation-baseline.json
 ```
 
 If your Playwright version expects a different Chromium revision than the one installed, set `PLAYWRIGHT_CHROMIUM_PATH` to your Chromium binary.
