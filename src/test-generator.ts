@@ -13,7 +13,7 @@ export class TestGenerator {
     this.bobAgent = new BobAgent();
     this.componentParser = new ComponentParser();
     this.outputDir = outputDir;
-    
+
     if (!fs.existsSync(this.outputDir)) {
       fs.mkdirSync(this.outputDir, { recursive: true });
     }
@@ -23,66 +23,98 @@ export class TestGenerator {
     componentPath: string,
     userStoryPath: string
   ): Promise<GeneratedTest> {
-    // Read component file
+    const startedAt = Date.now();
+
     const componentCode = fs.readFileSync(componentPath, 'utf-8');
-    
-    // Parse component
     const componentAnalysis = this.componentParser.parseComponent(componentPath);
-    
-    // Read user story
     const userStory = this.parseUserStory(userStoryPath);
-    
-    // Generate tests using Bob
+
     const bobResponse = await this.bobAgent.generateTests({
       componentCode,
       componentAnalysis,
       userStory
     });
 
-    // Format output
     const fileName = `${componentAnalysis.name}.spec.ts`;
     const outputPath = path.join(this.outputDir, fileName);
-    
-    // Write to file
     fs.writeFileSync(outputPath, bobResponse.testCode, 'utf-8');
-    
+
+    const testCount = this.countTests(bobResponse.testCode);
+
     return {
       fileName,
       content: bobResponse.testCode,
-      testCount: bobResponse.testCases.length,
-      coverage: bobResponse.testCases
+      testCount,
+      coverage: bobResponse.testCases,
+      implemented: bobResponse.implemented,
+      deferred: bobResponse.deferred,
+      durationMs: Date.now() - startedAt,
+      source: bobResponse.source
     };
   }
 
+  /** Count test() and test.fixme() declarations in generated code. */
+  private countTests(code: string): number {
+    const matches = code.match(/^\s*test(?:\.fixme)?\s*\(/gm);
+    return matches ? matches.length : 0;
+  }
+
   private parseUserStory(filePath: string): UserStory {
+    const content = fs.readFileSync(filePath, 'utf-8');
     try {
-      const content = fs.readFileSync(filePath, 'utf-8');
-      const parsed = JSON.parse(content);
-      return parsed;
+      return JSON.parse(content);
     } catch {
-      // Try parsing markdown format
-      return this.parseUserStoryMarkdown(filePath);
+      return this.parseUserStoryMarkdown(content);
     }
   }
 
-  private parseUserStoryMarkdown(filePath: string): UserStory {
-    const content = fs.readFileSync(filePath, 'utf-8');
-    
-    const titleMatch = content.match(/^#\s+(.+)$/m);
-    const descriptionMatch = content.match(/^##\s+Description\n([\s\S]+?)(?=^##|$)/m);
-    const criteriaMatch = content.match(/^##\s+Acceptance Criteria\n([\s\S]+?)(?=^##|$)/m);
-    
-    const title = titleMatch ? titleMatch[1].trim() : 'User Story';
-    const description = descriptionMatch ? descriptionMatch[1].trim() : '';
-    
-    let acceptanceCriteria: string[] = [];
-    if (criteriaMatch) {
-      acceptanceCriteria = criteriaMatch[1]
-        .split('\n')
-        .filter(line => line.trim().startsWith('-'))
-        .map(line => line.replace(/^-\s*/, '').trim());
+  /**
+   * Parse a markdown user story.
+   *
+   * Sections are located by scanning lines rather than with a regex. The
+   * previous implementation used /(?=^##|$)/m, where $ matches at every line
+   * end under the m flag, so the lazy quantifier terminated after the first
+   * line and all but one acceptance criterion was silently discarded.
+   */
+  private parseUserStoryMarkdown(content: string): UserStory {
+    const lines = content.split(/\r?\n/);
+
+    let title = 'User Story';
+    const titleLine = lines.find(l => /^#\s+/.test(l));
+    if (titleLine) title = titleLine.replace(/^#\s+/, '').trim();
+
+    const sections = new Map<string, string[]>();
+    let current: string | null = null;
+    for (const line of lines) {
+      const heading = line.match(/^##\s+(.+)$/);
+      if (heading) {
+        current = heading[1].trim().toLowerCase();
+        sections.set(current, []);
+        continue;
+      }
+      if (current) sections.get(current)!.push(line);
     }
-    
+
+    const criteriaLines = sections.get('acceptance criteria') ?? [];
+    const acceptanceCriteria = criteriaLines
+      .filter(l => /^\s*[-*]\s+/.test(l))
+      .map(l => l.replace(/^\s*[-*]\s+/, '').trim())
+      .filter(Boolean);
+
+    // Description: an explicit section, else the prose between title and the
+    // first ## heading.
+    let description = (sections.get('description') ?? []).join(' ').trim();
+    if (!description) {
+      const firstHeadingIdx = lines.findIndex(l => /^##\s+/.test(l));
+      const titleIdx = lines.findIndex(l => /^#\s+/.test(l));
+      if (firstHeadingIdx > -1 && titleIdx > -1) {
+        description = lines
+          .slice(titleIdx + 1, firstHeadingIdx)
+          .join(' ')
+          .trim();
+      }
+    }
+
     return { title, description, acceptanceCriteria };
   }
 
@@ -91,40 +123,38 @@ export class TestGenerator {
     storiesDir: string
   ): Promise<GeneratedTest[]> {
     const results: GeneratedTest[] = [];
-    
-    const files = fs.readdirSync(componentDir);
+
+    const files = fs.readdirSync(componentDir).sort();
     for (const file of files) {
       if (!file.endsWith('.tsx') && !file.endsWith('.ts')) continue;
-      
+
       const componentPath = path.join(componentDir, file);
       const componentName = path.basename(file, path.extname(file));
       const storyPath = path.join(storiesDir, `${componentName}.story.md`);
-      
+
       if (!fs.existsSync(storyPath)) {
-        console.log(`⚠️  No user story found for ${componentName}, skipping`);
+        console.log(`  skip ${componentName}: no .story.md found`);
         continue;
       }
-      
+
       try {
         const result = await this.generateTestsForComponent(componentPath, storyPath);
         results.push(result);
-        console.log(`✅ Generated tests for ${componentName}`);
+        console.log(
+          `  ${componentName}: ${result.implemented.length} asserted, ` +
+            `${result.deferred.length} pending, ${result.durationMs}ms (${result.source})`
+        );
       } catch (error) {
-        console.error(`❌ Failed to generate tests for ${componentName}:`, error);
+        console.error(`  FAILED ${componentName}:`, error);
       }
     }
-    
+
     return results;
   }
 
   getGeneratedTestsInfo(): { path: string; count: number; tests: string[] } {
     const files = fs.readdirSync(this.outputDir);
     const tests = files.filter(f => f.endsWith('.spec.ts'));
-    
-    return {
-      path: path.resolve(this.outputDir),
-      count: tests.length,
-      tests
-    };
+    return { path: path.resolve(this.outputDir), count: tests.length, tests };
   }
 }
