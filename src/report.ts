@@ -275,12 +275,13 @@ export function buildReport(opts: ReportOptions): { html: string; summary: Recor
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TestGenAI Report</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
 <style>
 :root{--bg:#f7f7f5;--card:#fff;--ink:#1b1b1a;--muted:#6b6b66;--line:#e4e3de;--accent:#0f62fe;--good:#1f7a3f;--bad:#b3261e;--pend:#8a6d00;--chip:#eef3ff}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#141413;--card:#1d1d1b;--ink:#ecebe6;--muted:#a3a29b;--line:#34332f;--accent:#78a9ff;--good:#6fdc8c;--bad:#ff8389;--pend:#f1c21b;--chip:#1c2a4a}}
-:root[data-theme="dark"]{--bg:#141413;--card:#1d1d1b;--ink:#ecebe6;--muted:#a3a29b;--line:#34332f;--accent:#78a9ff;--good:#6fdc8c;--bad:#ff8389;--pend:#f1c21b;--chip:#1c2a4a}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#141413;--card:#1d1d1b;--ink:#ecebe6;--muted:#a3a29b;--line:#34332f;--accent:#78a9ff;--good:#6fdc8c;--bad:#ff8389;--pend:#f1c21b;--chip:#1c2a4a}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#141413;--card:#1d1d1b;--ink:#ecebe6;--muted:#a3a29b;--line:#34332f;--accent:#78a9ff;--good:#6fdc8c;--bad:#ff8389;--pend:#f1c21b;--chip:#1c2a4a}
 *{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"IBM Plex Sans","Segoe UI",sans-serif}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 "IBM Plex Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 main{max-width:1040px;margin:0 auto;padding:32px 16px 64px}
 h1{font-size:28px;margin:0 0 4px;letter-spacing:-.01em}
 .claim{font-size:17px;font-weight:600;margin:0 0 8px}
@@ -323,7 +324,7 @@ tr.sub td{border-top:0;padding-top:0}
 .caught .bug-mark{color:var(--good)}.missed .bug-mark{color:var(--bad)}
 .by{color:var(--muted);font-size:13px;margin-left:62px}
 footer{margin-top:40px;color:var(--muted);font-size:13px}
-code{font-family:ui-monospace,Menlo,monospace;font-size:13px}
+code{font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace;font-size:13px}
 </style>
 </head>
 <body>

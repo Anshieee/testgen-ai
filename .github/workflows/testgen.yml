@@ -1,0 +1,46 @@
+name: testgen
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  generate-run-prove:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - run: npx playwright install --with-deps chromium
+
+      # 1. Generate: every spec must regenerate byte-identical from its
+      #    component + story (the generator is deterministic).
+      - name: Regenerate all specs
+        run: npm run testgen:all
+      - name: Generated specs are unchanged
+        run: git diff --exit-code -- tests/e2e
+
+      # 2. Run: every asserted criterion must pass; test.fixme() stays pending.
+      - name: Run the generated suite
+        run: npx playwright test
+
+      # 3. Prove: mutate a component and flag tests that prove nothing.
+      #    Round 4's unedited suite is the known-lying example.
+      - name: testgen verify (round-4 Counter suite)
+        run: TESTGEN_MAX_MUTANTS=24 npx ts-node --transpile-only src/cli.ts verify Counter tests/r4
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: testgen-reports
+          path: |
+            reports/
+            test-results/
+          if-no-files-found: ignore

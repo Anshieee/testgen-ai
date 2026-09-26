@@ -199,6 +199,39 @@ export function deriveMutants(src: string, max = 30): Mutant[] {
     add('number changed', s, s + m[2].length, String(Number(m[2]) + 1));
   }
 
+  // 11. event handler detached: onClick={handleX} / onChange={e => …} -> undefined
+  const handler = /\s(on[A-Z]\w*)=\{/g;
+  while ((m = handler.exec(src)) !== null) {
+    if (m.index < bodyStart) continue;
+    const open = m.index + m[0].length - 1;
+    const close = closeBrace(src, open);
+    if (close < 0) continue;
+    add('handler removed', open + 1, close, 'undefined');
+  }
+
+  // 12. rendered value dropped: a JSX child {label} / {item.title} -> {null}
+  const child = /(^|>)[ \t]*\{([A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*)\}/gm;
+  while ((m = child.exec(src)) !== null) {
+    if (m.index < bodyStart) continue;
+    const s = m.index + m[0].indexOf('{') + 1;
+    add('rendered value dropped', s, s + m[2].length, 'null');
+  }
+
+  // 13. computed class dropped: className={`btn btn-${variant}`} -> `btn btn-`
+  const cls = /className=\{`([^`]*)`\}/g;
+  while ((m = cls.exec(src)) !== null) {
+    if (m.index < bodyStart) continue;
+    const tplStart = m.index + m[0].indexOf('`') + 1;
+    const part = /\$\{/g;
+    let p: RegExpExecArray | null;
+    while ((p = part.exec(m[1])) !== null) {
+      const open = tplStart + p.index + 1;
+      const close = closeBrace(src, open);
+      if (close < 0 || close > tplStart + m[1].length) continue;
+      add('class dropped', open - 1, close + 1, '');
+    }
+  }
+
   // Keep only mutants that still parse, so a kill is never just a syntax error.
   const parses = (code: string) => {
     const r = ts.transpileModule(code, {

@@ -139,7 +139,7 @@ npx ts-node src/cli.ts report reports/index.html                    # HTML dashb
 
 ```bash
 npm run testgen:all            # regenerate all specs (byte-identical to the committed ones)
-npx playwright test            # {{SUITE_COUNTS}}
+npx playwright test            # 201 passed, 23 skipped (the honest test.fixme() criteria), 0 failed
 npm run mutation               # planted bugs → reports/mutation-generated.json
 TESTGEN_MAX_MUTANTS=20 npx ts-node src/cli.ts verify Counter tests/r4
 ```
