@@ -2,10 +2,19 @@
   "mcpServers": {
     "testgen": {
       "command": "npx",
-      "args": ["ts-node", "--transpile-only", "src/mcp-server.ts"],
-      "alwaysAllow": ["testgen_analyze", "testgen_generate", "testgen_run"],
+      "args": [
+        "ts-node",
+        "--transpile-only",
+        "src/mcp-server.ts"
+      ],
+      "alwaysAllow": [
+        "testgen_analyze",
+        "testgen_generate",
+        "testgen_run"
+      ],
       "timeout": 300,
-      "disabled": false
+      "disabled": false,
+      "cwd": "${workspaceFolder}"
     }
   }
 }
