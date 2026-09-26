@@ -230,7 +230,7 @@ export function deriveMutants(src: string, max = 30): Mutant[] {
 export function findSuspects(
   component: string,
   green: string[],
-  results: { id: number; op: string; line: number; killed: boolean }[],
+  results: { id: number; op: string; line: number; killed: boolean; killedBy?: string[] }[],
   mutants: Mutant[]
 ): Suspect[] {
   const STOP = new Set(('the a an is are be when then and or of to on in at by for with without it its this that ' +
@@ -243,9 +243,18 @@ export function findSuspects(
   const suspects: Suspect[] = [];
   for (const t of green) {
     const words = split(t).filter(w => !STOP.has(w) && !compWords.has(w));
+    // Identifiers this test has already shown it checks: it killed a mutant
+    // that removed them. A surviving mutant of the same identifier elsewhere
+    // (another handler, another branch) is a coverage gap, not a lie.
+    const proven = new Set(
+      results
+        .filter(r => r.killedBy?.includes(t))
+        .flatMap(r => mutants.find(x => x.id === r.id)?.touched ?? [])
+    );
     for (const m of results.filter(r => !r.killed)) {
       const mut = mutants.find(x => x.id === m.id)!;
       for (const id of mut.touched) {
+        if (proven.has(id)) continue;
         const parts = split(id).filter(p => !STOP.has(p) && !compWords.has(p));
         const hit = words.find(w => parts.some(p => w === p || (p.length >= 3 && w.startsWith(p)) || (w.length >= 4 && p.startsWith(w))));
         if (hit) {

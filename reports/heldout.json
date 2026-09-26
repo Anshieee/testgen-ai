@@ -28,5 +28,25 @@
     "pending": 7,
     "wrong": 3,
     "note": "Frozen at heldout-freeze-2; Bob used TestGenAI through MCP. 3 tests targeted an element only rendered under a prop. Fixed generically. Now 11/11."
+  },
+  {
+    "round": "4",
+    "component": "Counter",
+    "session": "bob_sessions/04-heldout-counter.md",
+    "criteria": 10,
+    "correct": 0,
+    "pending": 6,
+    "wrong": 4,
+    "note": "Frozen before Bob's run. All 4 asserted tests passed but were wrong: a fixture chosen for 'is disabled' never reached the maximum. Bob flagged all 4. Fixed generically (preconditions are never guessed): now 0 wrong, the rest honestly pending. `testgen verify` on the unedited suite flags exactly the lying tests."
+  },
+  {
+    "round": "5",
+    "component": "CharTextarea",
+    "session": "bob_sessions/05-heldout-chartextarea.md",
+    "criteria": 12,
+    "correct": 0,
+    "pending": 8,
+    "wrong": 4,
+    "note": "Frozen before Bob's run. 3 wrong + 1 partial (clicking a textarea instead of typing; a precondition 'after clearing' ignored). Bob flagged all 4. Fixed generically: now 1 correct, 0 wrong, 11 pending."
   }
 ]

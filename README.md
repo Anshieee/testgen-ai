@@ -1,183 +1,151 @@
 # TestGenAI
 
-**Turn a React component and its user story into Playwright tests that catch real bugs.**
+**AI-written tests can lie. TestGenAI makes every test prove itself.**
 
-TestGenAI reads a component's source (props, state, event handlers, JSX tree, `data-testid`s) and the acceptance criteria in its `*.story.md`, then writes a Playwright spec where every criterion is either:
+A green test suite is not the same as a useful one. Our first version generated 63 passing Playwright tests that caught only **3 of 28** planted bugs. TestGenAI now turns a React component plus a plain-English user story into Playwright tests, and it refuses to trust any test, its own included, until that test has caught a real bug.
 
-- a test with a **real assertion**, derived by a named rule, or
-- a `test.fixme()`, visibly pending and never counted as passing.
-
-It never writes an empty test that passes by default.
-
-Built for the IBM Bob 2.0 Hackathon (Sept 25–27, 2026).
+| Layer | What it does | Who does it |
+|---|---|---|
+| **1. Generate** | Reads the component's JSX and the story's acceptance criteria. Each criterion becomes a named-rule assertion, or an honest `test.fixme()` when no rule can prove it. | TestGenAI (static analysis + 45 named rules, no LLM, deterministic) |
+| **2. Audit** | Reviews the tests against the story, flags tests that assert the wrong thing, and writes tests for the criteria TestGenAI left pending. | **IBM Bob**, via our MCP server + 🧪 Test Engineer mode |
+| **3. Prove** | `testgen verify` mutates the component automatically (callbacks not called, conditions inverted, guards removed, off-by-one…) and re-runs the suite. A test that never fails is **unproven**. A test whose title names a behaviour that a surviving mutant removed is a **🚩 suspect**. | TestGenAI |
 
 ---
 
-## Results (measured, reproducible)
+## What we measured
 
-Every number below is produced by a command in this repo; see [Reproduce](#reproduce).
+Every number below comes from a committed report in `reports/` or from a committed test file. Nothing is estimated.
 
-| | Development set (11 components) | + 2 written by IBM Bob | All 13 |
-|---|---|---|---|
-| Acceptance criteria | 157 | 22 | **179** |
-| Turned into real assertions | 138 (88%) | 14 | **152** |
-| Marked `test.fixme()` (pending, not counted) | 19 | 8 | **27** |
-| Generated tests passing | 138 / 138 | 14 / 14 | **152 / 152** |
-| **Planted bugs caught** (mutation check) | **27 of 28** | not run | |
+### 1. Green is not the same as useful
 
-Generation is deterministic, offline, and takes 2–10 ms per component. The rules were written against the development set, so the honest measure of how well they generalize is the **held-out** result below: **4 of 12 criteria** on a component the rules had never seen.
-
-### Does it catch real bugs? The mutation check
-
-A passing suite proves nothing if the tests would also pass on broken code. `scripts/mutation-check.ts` plants **28 realistic defects** in the example components, one at a time. Examples:
-
-- `onDelete` receives the row *index* instead of the row *id*
-- Clicking a row's checkbox also fires `onRowClick`
-- `maxSize` is off by one (rejects a file of exactly `maxSize` bytes)
-- The Dropdown menu stays open after an option is selected
-- `onSubmit(email, password)` has its arguments swapped
-- Tooltip ignores its `delay` prop
-
-A bug counts as **caught** only if a test that passes on the correct component fails on the mutated one. The full per-bug report is in `reports/mutation-generated.json`.
-
-**Before vs after.** Our first version generated tests from regex templates. Its specs are kept in `tests/e2e-baseline/`. Against the same 28 planted bugs:
-
-| | Passing tests | Planted bugs caught |
+| Suite | Tests passing | Planted bugs caught |
 |---|---|---|
-| v1: template-based (`tests/e2e-baseline/`) | 63 | **3 of 28** |
-| v2: grounded in the JSX analysis (`tests/e2e/`) | 138 | **27 of 28** |
+| v1 generator (`tests/e2e-baseline/`) | 63 | **3 / 28** |
+| Current generator, dev components | 138 | **27 / 28** |
+| Current generator, all components | 170 | **41 / 47** |
+| + Bob's gap tests (`tests/bob/`) | 174 | **44 / 47** |
 
-v1's suite looked healthy, 63 green tests, and missed 25 of the 28 bugs. That's the problem this project exists to fix. (v1 also had 19 tests failing on the correct components, partly because the harness changed underneath it. Failing tests can't count as catches, so they're excluded for both versions.)
+Planted bugs are hand-written in `scripts/mutation-check.ts` (`npm run mutation`).
 
-**The one miss:** removing the JavaScript guard that stops disabled tabs from activating. Disabled tabs are native `<button disabled>` elements, and browsers never deliver clicks to those, so this change can't be observed through the UI. The generated test does click the disabled tab and confirms nothing happens; the guard is just redundant with the `disabled` attribute.
+### 2. Blind rounds: the generator on components it has never seen
 
-### It found two real bugs in our own sample components
+For each round, we froze the rules (git tags `heldout-freeze` … `heldout-freeze-4` for rounds 2–5; round 1 ran before any rule change). Bob then wrote a new component and story, instructed **not to open `src/` or `tests/`** (rounds 3–5 ran in the Test Engineer mode, which can only edit components, stories and fixtures), and we committed the generated spec unedited before making any fix.
 
-While we were building this, the generated suite failed on two components we had written by hand. Both turned out to be genuine defects, not test bugs:
+| Round | Component (written by Bob) | Correct | Pending (honest `fixme`) | Flawed |
+|---|---|---|---|---|
+| R1 | Toggle | 3 / 10 | 7 | 0 |
+| R2 | Rating | 4 / 12 | 7 | 1 |
+| R3 | Alert | 1 / 11 | 7 | 3 |
+| R4 | Counter | 0 / 10 | 6 | 4 |
+| R5 | CharTextarea | 0 / 12 | 8 | 4 |
 
-1. **FileUpload:** the story says *"Clicking drop zone opens file picker"* and the UI says *"Drag files here or click to select"*, but nothing wired the click to the file input.
-2. **Tabs:** every tab declared `aria-controls="panel-<id>"`, but only the active panel existed in the DOM, so inactive tabs pointed at nothing. That violates the WAI-ARIA tabs pattern.
+These are not flattering numbers, and that is the point. On unseen code, a rule-based generator (like an LLM) will sometimes write tests that pass but check the wrong thing. **All 12 flawed tests were flagged by Bob's audit.** That result is why layers 2 and 3 exist.
 
-Both are fixed in `examples/` (see git history).
+### 3. The lie detector
 
-### Does it generalize? Components written by IBM Bob
+Here is round 4's unedited Counter suite run through `testgen verify`:
 
-A generator tuned on 11 components could just be memorizing them. So we had IBM Bob write new components and their user stories in Bob IDE, and ran TestGenAI on them. The full sessions are in [`bob_sessions/`](./bob_sessions).
+```
+$ npx ts-node src/cli.ts verify Counter tests/r4
+mutation score: 3/24
+🚩 "The increment button is disabled when the count reaches the maximum"
+     passes, yet the mutant that removed `max` survived
+🚩 "The decrement button is disabled when the count reaches the minimum"
+     passes, yet the mutant that removed `min` survived
+```
 
-| Component | How it was used | Criteria | Correctly asserted | `fixme` | Wrong assertions |
-|---|---|---|---|---|---|
-| **Toggle** (Bob task 01) | Exposed gaps; the rules were then generalized | 10 | 3 → **10** after the fix | 7 → 0 | 0 |
-| **Rating** (Bob task 02) | **Held-out:** Bob wrote it without reading `src/` or `tests/`; rules frozen at tag `heldout-freeze` | 12 | **4** | 7 | **1**, found by Bob |
-| Rating, after fixing that bug | same component, no longer blind | 12 | 4 | 8 | **0** |
+Those are exactly the two tests that lied: both were green, and neither checked what its title claimed.
 
-**What the held-out run shows:** on unseen code, TestGenAI asserted a third of the criteria. It left the rest visibly pending instead of faking them, which is the behavior it's designed for.
+{{VERIFY_SECTION}}
 
-**The bug Bob found.** One Rating criterion said a read-only rating *"does not fire onChange"*, and the generator produced a test asserting that onChange **is** called. The test passed, but it proved the opposite of the requirement. Bob flagged it in its report. We fixed the root cause for every rule, not just this one: a safety net (`polarityOk`) now rejects any generated test that contradicts what the criterion says about a callback. It also rejects "not called" tests that could never fail because the fixture doesn't record that callback. The Rating criterion is now an honest `fixme`, because Bob's `readonly` fixture passes no `onChange` spy.
+### 4. Bob fills the gaps
 
-**What held-out Rating still misses** (the next rules to write): counting items rendered from `Array.from({ length: max })`, templated text like `"<n> / <max>"` after a click, "this item and all before it" class checks, and hover preview.
+TestGenAI left 4 of Pagination's layout criteria as `test.fixme()`. We planted 4 layout bugs **before** asking Bob to write tests for them (`bob_sessions/06`).
+
+| Suite | Layout bugs caught | All Pagination bugs |
+|---|---|---|
+| Generated only | 1 / 4 | 3 / 6 |
+| Bob's tests only | **4 / 4** | 4 / 6 |
+| Together | **4 / 4** | **6 / 6** |
+
+---
+
+## Built with IBM Bob
+
+Bob is part of the build loop, not a single prompt. Every session is exported in [`bob_sessions/`](bob_sessions/) with its consumption screenshot.
+
+| # | Session | What Bob did | Bobcoins |
+|---|---|---|---|
+| 01 | Toggle (blind R1) | Wrote an unseen component + story; audited the output | 1.53 |
+| 02 | Rating (blind R2) | Same | 0.918 |
+| 03 | Alert (blind R3) | Same, and found 3 flawed tests | 0.477 |
+| 04 | Counter (blind R4) | Same, and found 4 flawed tests | 1.34 |
+| 05 | CharTextarea (blind R5) | Same, and found 4 flawed tests | 0.504 |
+| 06 | Pagination gap tests | Wrote tests for the 4 pending criteria; they caught 4/4 | 0.650 |
+| | **Total** | | **≈ 5.4 of 40** |
+
+The Bob integration is in `.bob/`:
+
+- **`.bob/mcp.json`** registers `src/mcp-server.ts`, so Bob can call `testgen_analyze`, `testgen_generate` and `testgen_run` directly. `testgen_run` streams progress notifications and has hard caps, so it never hangs Bob.
+- **`.bob/custom_modes.yaml`** defines 🧪 **Test Engineer** mode. It can only edit `examples/*.tsx`, `examples/*.story.md` and `harness/fixtures.tsx`, so during blind rounds 3–5 Bob could not quietly edit the generator or its tests.
+- **`.bob/skills/testgen`** is a skill that teaches Bob the generate → audit → verify workflow.
 
 ---
 
 ## How it works
 
 ```
-Component.tsx ──► component-parser + jsx-analysis ──┐
-                  (props, state, setters, handlers,  │
-                   JSX tree, conditions, testids)    ├──► assertion-synthesizer ──► Component.spec.ts
-Component.story.md ─► acceptance criteria ───────────┤    (31 named rules)
-harness/fixtures.tsx ─► prop variants per component ─┘
+Component.tsx ─┐                     ┌─> named-rule assertion   (proved by a rule)
+               ├─> JSX analysis ─────┤
+Story.md ──────┘   + rule engine     └─> test.fixme('…')        (honest: "I can't prove this")
+                        │
+                        ▼
+               Playwright spec  ──>  harness/ (Vite, ?component=X&variant=Y, fixtures,
+                                              callbacks recorded on window.__calls)
+                        │
+                        ▼
+               testgen verify  ──>  auto mutants ──> score, unproven tests, 🚩 suspects
 ```
 
-1. **Static analysis** (`src/component-parser.ts`, `src/jsx-analysis.ts`). Builds a model of the component: which elements exist, which state or props gate them, which events call which setters and callbacks, and what classes and attributes depend on what.
-2. **Rule-based synthesis** (`src/assertion-synthesizer.ts`). Each acceptance criterion is matched against 31 rules (`disclosure`, `close-action`, `callback`, `navigation`, `state-text`, `aria`, `bulk-action`, and so on). A rule only fires if it can ground the claim in the component's actual code. Every generated test records which rule produced it (`// derived by rule: ...`). A final safety net rejects any test that would assert the opposite of what the criterion says about a callback.
-3. **Test harness** (`harness/`). A Vite app renders any component with named fixture variants (`?component=Modal&variant=closed`). It records every callback invocation to `window.__calls` and plays the role of a parent component for controlled props, so tests can assert that clicking the overlay really closes the modal.
-
-Generation is deterministic: the same inputs always produce the same spec, with no network calls.
-
----
-
-## Built with IBM Bob
-
-Bob IDE was our **independent author and auditor**: it wrote code the generator had never seen, then judged the generated tests.
-
-| Bob task | What Bob did | Bobcoins |
-|---|---|---|
-| [01: Toggle component](bob_sessions/01-bob-builds-toggle-component.md) | Read the repo's conventions and wrote `Toggle.tsx`, its user story and harness fixtures. It diagnosed a macOS dependency problem (Linux-built `node_modules`), got the dev server running, ran TestGenAI and the tests, and reported that 7 of 10 criteria were beyond the current rules. That report drove the two-state rules (`state-text`, `named-class`, aria two-state). | 1.53 |
-| [02: Held-out Rating](bob_sessions/02-heldout-rating-component.md) | Chose and wrote a star Rating component and story **without reading `src/` or `tests/`**, ran TestGenAI with the rules frozen, and audited every generated test. It found a generator bug: a test asserting the opposite of its criterion. | 0.92 |
-
-Each session has its exported Markdown report and a screenshot of its consumption summary in [`bob_sessions/`](./bob_sessions).
-
----
+Rules refuse rather than guess. `polarityOk` rejects an assertion whose direction contradicts the criterion ("does *not* call…"). `preconditionNamesVariant` refuses criteria whose precondition the harness can't set up. `enabledInVariant` refuses to click an element that the variant renders disabled.
 
 ## Quick start
 
 ```bash
 npm install
-npm run build
-
-# Generate specs for every component in examples/
-npm run testgen:all
-
-# Or one component
-npx ts-node src/cli.ts generate examples/Modal.tsx examples/Modal.story.md
-
-# Run the generated tests (starts the harness automatically)
-npm test
+npm run testgen -- examples/Toggle.tsx examples/Toggle.story.md   # → tests/e2e/Toggle.spec.ts
+npx playwright test tests/e2e/Toggle.spec.ts
+npx ts-node src/cli.ts verify Toggle                                # prove the tests
+npx ts-node src/cli.ts report reports/index.html                    # HTML dashboard
 ```
 
-### Writing a user story
-
-```markdown
-# Modal Component
-
-## Acceptance Criteria
-- Modal is hidden when isOpen prop is false
-- Clicking overlay background closes modal
-- Confirm button calls onConfirm callback when present
-```
-
-Add fixture variants for your component in `harness/fixtures.tsx` so tests can exercise different prop states.
-
----
-
-## Reproduce
+## Reproduce every number
 
 ```bash
-npm run testgen:all                               # 179 criteria -> 152 asserted, 27 pending
-npm test                                          # 152 passed, 27 skipped (fixme)
-npx ts-node scripts/summarize-results.ts          # tally from test-results/results.json
-npx ts-node scripts/mutation-check.ts tests/e2e generated           # 27 of 28 -> reports/mutation-generated.json
-npx ts-node scripts/mutation-check.ts tests/e2e-baseline baseline   # v1: 3 of 28 -> reports/mutation-baseline.json
+npm run testgen:all            # regenerate all specs (byte-identical to the committed ones)
+npx playwright test            # {{SUITE_COUNTS}}
+npm run mutation               # planted bugs → reports/mutation-generated.json
+TESTGEN_MAX_MUTANTS=20 npx ts-node src/cli.ts verify Counter tests/r4
 ```
 
-If your Playwright version expects a different Chromium revision than the one installed, set `PLAYWRIGHT_CHROMIUM_PATH` to your Chromium binary.
+## Limitations (honest)
 
----
-
-## Limitations
-
-- **Generalization is partial.** On the held-out Rating component, 4 of 12 criteria were asserted (see above). Expect a similar fraction on new components until more rules are written; the rest are left as `test.fixme()`.
-- **The pending criteria in the development set** are mostly visual ("icon rotates", "connector lines highlight"), numeric-layout rules ("maximum of 5 page numbers plus ellipsis"), or too vague to assert ("option click event works correctly"). They stay `test.fixme()` for a human to write, instead of getting a fake pass.
-- The harness needs a fixture entry per component (a few lines of props per variant).
-- Static analysis covers common React patterns (useState, props, conditional rendering, `.map` lists, event handlers). It does not cover context, reducers, or data fetching.
-- Evaluated on 11 development components and 2 written by IBM Bob. It has not yet been run on a third-party codebase.
+- The generator is rule-based. On unseen components, most criteria come out as `fixme` (see the blind rounds). This is by design, but it means Bob, or a human, has to fill the gaps.
+- `verify` mutants are generic source edits. A surviving mutant can be *equivalent* (the behaviour doesn't actually change), so a low score is a prompt to look, not a verdict.
+- The suspect matcher compares title words to the identifiers a mutant removed. It catches tests that name a behaviour they don't check. It cannot catch a test with a vague title.
+- React function components with inline JSX only; no class components or CSS-in-JS analysis.
 
 ## Project layout
 
 ```
-src/
-  cli.ts                   CLI: generate, batch
-  component-parser.ts      props, state, handlers, testids
-  jsx-analysis.ts          JSX tree: conditions, events -> setters/callbacks, classes
-  assertion-synthesizer.ts 31 rules + polarity safety net: criterion -> Playwright assertion
-  spec-writer.ts           assembles the spec; unmatched criteria -> test.fixme()
-  fixture-reader.ts        reads harness variants
-  test-generator.ts        file I/O and user-story parsing
-harness/                   Vite app that renders components with fixture props
-examples/                  13 components + user stories (Toggle and Rating written by IBM Bob)
-tests/e2e/                 generated specs (committed so you can read them)
-scripts/                   mutation check, result summaries
-bob_sessions/              IBM Bob IDE task session exports
+src/            generator, rule engine, verify (auto-mutate.ts), MCP server, HTML report
+harness/        Vite app that mounts any example component with fixtures
+examples/       16 components + stories (Toggle, Rating, Alert, Counter, CharTextarea written by Bob)
+tests/e2e/      generated specs      tests/bob/  Bob's gap tests      tests/r4/  round-4 unedited
+scripts/        planted-bug mutation check, MCP smoke test
+reports/        every measured number
+bob_sessions/   exported IBM Bob sessions + consumption screenshots
+.bob/           MCP config, Test Engineer mode, testgen skill
 ```
 
 ## License

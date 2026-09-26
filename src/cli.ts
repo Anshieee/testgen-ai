@@ -143,6 +143,13 @@ function handleReport() {
     resultsPath: 'reports/results.json',
     mutationPath: 'reports/mutation-generated.json',
     heldoutPath: 'reports/heldout.json',
+    baselinePath: 'reports/mutation-baseline.json',
+    verifyDir: 'reports',
+    gap: {
+      component: 'Pagination',
+      generatedPath: 'reports/mutation-pagination-generated.json',
+      bobPath: 'reports/mutation-pagination-bob.json'
+    },
     out
   });
   console.log(`📊 Report: ${path.resolve(out)}`);

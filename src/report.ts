@@ -37,12 +37,35 @@ interface HeldoutRound {
   note: string;
 }
 
+interface VerifyReport {
+  component: string;
+  spec: string;
+  mutants: { id: number; op: string; line: number; before: string; after: string; killed: boolean; killedBy: string[] }[];
+  tests: { title: string; baseline: string; kills: number }[];
+  score: { killed: number; total: number };
+  unproven: string[];
+  suspects?: { test: string; word: string; identifier: string; mutant: number; op: string; line: number }[];
+}
+
+interface MutationFile {
+  testDir: string;
+  caught: number;
+  total: number;
+  results: Mutation[];
+}
+
 export interface ReportOptions {
   specDir: string;
   resultsPath: string;
   mutationPath: string;
   heldoutPath: string;
   out: string;
+  /** v1 generator's planted-bug result (reports/mutation-baseline.json) */
+  baselinePath?: string;
+  /** directory holding reports/verify-*.json */
+  verifyDir?: string;
+  /** Bob's gap tests vs the generated suite on the same planted bugs */
+  gap?: { component: string; generatedPath: string; bobPath: string };
 }
 
 const unescape = (s: string) => s.replace(/\\'/g, "'").replace(/\\\\/g, '\\');
@@ -88,6 +111,19 @@ export function buildReport(opts: ReportOptions): { html: string; summary: Recor
   const results = readResults(opts.resultsPath);
   const mutation = readJson<{ results: Mutation[] }>(opts.mutationPath, { results: [] }).results;
   const heldout = readJson<HeldoutRound[]>(opts.heldoutPath, []);
+  const baseline = opts.baselinePath ? readJson<MutationFile | null>(opts.baselinePath, null) : null;
+  const verifyDir = opts.verifyDir ?? path.dirname(opts.mutationPath);
+  const verifies: VerifyReport[] = fs.existsSync(verifyDir)
+    ? fs
+        .readdirSync(verifyDir)
+        .filter(f => /^verify-.+\.json$/.test(f))
+        .sort()
+        .map(f => ({ file: f, r: readJson<VerifyReport>(path.join(verifyDir, f), null as any) }))
+        .filter(x => x.r && x.r.score)
+        .map(x => x.r)
+    : [];
+  const gapGen = opts.gap ? readJson<MutationFile | null>(opts.gap.generatedPath, null) : null;
+  const gapBob = opts.gap ? readJson<MutationFile | null>(opts.gap.bobPath, null) : null;
 
   const specs = fs
     .readdirSync(opts.specDir)
@@ -114,8 +150,19 @@ export function buildReport(opts: ReportOptions): { html: string; summary: Recor
     failed: all.filter(c => c.result === 'failed').length,
     pending: all.filter(c => c.rule === null).length,
     bugsPlanted: bugs.length,
-    bugsCaught: bugs.filter(b => b.caught).length
+    bugsCaught: bugs.filter(b => b.caught).length,
+    verifyKilled: 0,
+    verifyTotal: 0,
+    unproven: 0,
+    suspects: 0
   };
+  const ownVerifies = verifies.filter(v => v.spec === `${opts.specDir}/${v.component}.spec.ts`);
+  for (const v of ownVerifies) {
+    summary.verifyKilled += v.score.killed;
+    summary.verifyTotal += v.score.total;
+    summary.unproven += v.unproven.length;
+    summary.suspects += new Set((v.suspects ?? []).map(x => x.test)).size;
+  }
 
   const pct = (a: number, b: number) => (b ? Math.round((100 * a) / b) : 0);
 
@@ -173,6 +220,55 @@ export function buildReport(opts: ReportOptions): { html: string; summary: Recor
     )
     .join('');
 
+  const greenSection = baseline
+    ? `<h2>Green is not the same as useful</h2>
+<p class="lede">Same components, same planted bugs, one at a time. A bug counts as caught only if at least one passing test fails on the broken build.</p>
+<div class="card"><table><thead><tr><th>Suite</th><th>Planted bugs caught</th><th></th></tr></thead><tbody>
+<tr><td>v1 generator <code>${esc(baseline.testDir)}</code></td><td class="num warn">${baseline.caught} / ${baseline.total}</td><td class="bar-cell"><span class="bar"><span style="width:${pct(baseline.caught, baseline.total)}%;background:var(--bad)"></span></span></td></tr>
+<tr><td>Current generator <code>${esc(opts.specDir)}</code></td><td class="num good">${summary.bugsCaught} / ${summary.bugsPlanted}</td><td class="bar-cell"><span class="bar"><span style="width:${pct(summary.bugsCaught, summary.bugsPlanted)}%;background:var(--good)"></span></span></td></tr>
+</tbody></table></div>`
+    : '';
+
+  const opLabel = (m: VerifyReport['mutants'][number]) => `${esc(m.op)} <span class="muted">· line ${m.line}</span>`;
+  const verifyRows = verifies
+    .map(v => {
+      const sus = v.suspects ?? [];
+      const susTests = [...new Set(sus.map(x => x.test))];
+      return `<tr><td><b>${esc(v.component)}</b><div class="muted small"><code>${esc(v.spec)}</code></div></td><td class="num">${v.score.killed} / ${v.score.total}</td><td class="num">${v.unproven.length}</td><td class="num ${susTests.length ? 'warn' : ''}">${susTests.length ? '🚩 ' + susTests.length : '0'}</td></tr>${
+        susTests.length
+          ? `<tr class="sub"><td colspan="4">${sus
+              .filter((x, i) => sus.findIndex(y => y.test === x.test) === i)
+              .map(
+                x =>
+                  `<div class="suspect">🚩 “${esc(x.test)}” says <b>${esc(x.word)}</b>, yet still passes with <code>${esc(x.identifier)}</code> removed <span class="muted">(${esc(x.op)}, line ${x.line})</span></div>`
+              )
+              .join('')}</td></tr>`
+          : ''
+      }`;
+    })
+    .join('');
+  const verifySection = verifies.length
+    ? `<h2>Prove it: <code>testgen verify</code></h2>
+<p class="lede">No hand-planted bugs here. <code>verify</code> derives mutants from each component's source (callback not called, condition inverted, guard removed, off by one…), re-runs the suite against each one, and reports tests that never fail (<b>unproven</b>) and tests whose title names something a surviving mutant deleted (<b>🚩 suspect</b>). A surviving mutant can be equivalent, so a low score is a prompt to look, not a verdict.</p>
+<div class="card"><table><thead><tr><th>Suite</th><th>Mutants killed</th><th>Unproven tests</th><th>Suspects</th></tr></thead><tbody>${verifyRows}</tbody></table></div>`
+    : '';
+
+  const gapSection =
+    opts.gap && gapGen && gapBob
+      ? (() => {
+          const union = gapGen.results.map((r, i) => r.caught || !!gapBob.results[i]?.caught);
+          const rows = gapGen.results
+            .map(
+              (r, i) =>
+                `<tr><td>${esc(r.description)}</td><td class="num">${r.caught ? '<span class="good">caught</span>' : '<span class="warn">missed</span>'}</td><td class="num">${gapBob.results[i]?.caught ? '<span class="good">caught</span>' : '<span class="warn">missed</span>'}</td></tr>`
+            )
+            .join('');
+          return `<h2>IBM Bob fills the gaps</h2>
+<p class="lede">TestGenAI left ${esc(opts.gap!.component)}'s layout criteria as honest <code>test.fixme()</code>. These bugs were planted <i>before</i> Bob wrote tests for those criteria. Generated: ${gapGen.caught}/${gapGen.total}. Bob: ${gapBob.caught}/${gapBob.total}. Together: <b>${union.filter(Boolean).length}/${union.length}</b>.</p>
+<div class="card"><table><thead><tr><th>Planted bug in ${esc(opts.gap!.component)}</th><th>Generated tests</th><th>Bob's tests</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+        })()
+      : '';
+
   const html = `<!doctype html>
 <html lang="en">
 <head>
@@ -187,6 +283,7 @@ export function buildReport(opts: ReportOptions): { html: string; summary: Recor
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"IBM Plex Sans","Segoe UI",sans-serif}
 main{max-width:1040px;margin:0 auto;padding:32px 16px 64px}
 h1{font-size:28px;margin:0 0 4px;letter-spacing:-.01em}
+.claim{font-size:17px;font-weight:600;margin:0 0 8px}
 .lede{color:var(--muted);margin:0 0 24px;max-width:720px}
 h2{font-size:18px;margin:36px 0 12px}
 h4{margin:16px 0 8px;font-size:14px}
@@ -200,6 +297,11 @@ table{width:100%;border-collapse:collapse}
 th,td{text-align:left;padding:8px 12px;border-top:1px solid var(--line);vertical-align:top;font-size:14px}
 thead th{border-top:0;color:var(--muted);font-weight:600;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
 .num{font-variant-numeric:tabular-nums;white-space:nowrap}
+.good{color:var(--good);font-weight:600}
+.muted{color:var(--muted)}.small{font-size:12px}
+.bar-cell{width:40%}.bar-cell .bar{display:block}
+tr.sub td{border-top:0;padding-top:0}
+.suspect{font-size:13px;padding:4px 0 4px 10px;border-left:3px solid var(--bad);margin:4px 0}
 .warn{color:var(--bad);font-weight:600}
 .note{color:var(--muted)}
 .comp{background:var(--card);border:1px solid var(--line);border-radius:10px;margin:8px 0}
@@ -227,6 +329,7 @@ code{font-family:ui-monospace,Menlo,monospace;font-size:13px}
 <body>
 <main>
 <h1>TestGenAI Report</h1>
+<p class="claim">AI-written tests can lie. TestGenAI makes every test prove itself.</p>
 <p class="lede">Every acceptance criterion becomes either a Playwright assertion derived by a named rule, or an explicit <code>test.fixme()</code>. Planted bugs show whether the passing tests would actually fail on broken code.</p>
 
 <div class="tiles">
@@ -235,7 +338,10 @@ ${tile('Criteria', String(summary.criteria), 'acceptance criteria')}
 ${tile('Asserted', String(summary.asserted), `${pct(summary.asserted, summary.criteria)}% · rest pending`)}
 ${tile('Passing', `${summary.passed}`, summary.failed ? `${summary.failed} failed` : '0 failed')}
 ${tile('Bugs caught', `${summary.bugsCaught}/${summary.bugsPlanted}`, 'planted, one at a time')}
+${summary.verifyTotal ? tile('Mutants killed', `${summary.verifyKilled}/${summary.verifyTotal}`, `${summary.unproven} unproven · ${summary.suspects} suspect`) : ''}
 </div>
+
+${greenSection}
 
 ${
   heldout.length
@@ -245,10 +351,14 @@ ${
     : ''
 }
 
+${verifySection}
+
+${gapSection}
+
 <h2>Components</h2>
 ${componentBlocks}
 
-<footer>Generated by <code>testgen report</code> from the committed specs, <code>reports/results.json</code> and <code>reports/mutation-generated.json</code>.</footer>
+<footer>Generated by <code>testgen report</code> from the committed specs, <code>reports/results.json</code> and <code>reports/mutation-*.json</code>, <code>reports/verify-*.json</code> and <code>reports/heldout.json</code>.</footer>
 </main>
 </body>
 </html>

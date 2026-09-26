@@ -2572,6 +2572,317 @@ rule('prevent-when-blocked', ctx => {
   return { variant, lines: [...pre, act, calledLine(cb, true)] };
 });
 
+// --- numeric state: counters, quantity pickers, steppers -----------------------------
+//
+// A state variable rendered on its own ({count}) and changed by buttons whose
+// handlers compute `count + step` / `count - step`. Tests read the displayed
+// number before acting and assert the exact arithmetic the source performs,
+// with steps and bounds taken from the fixture (or the prop default).
+
+interface NumButton {
+  el: JsxElement;
+  dir: 1 | -1;
+  step: string; // expression after the operator: a literal or a prop name
+}
+
+interface NumModel {
+  state: string;
+  display: JsxElement;
+  buttons: NumButton[];
+  others: JsxElement[]; // clickable, set the state, no arithmetic (reset, clear)
+}
+
+/** Body text of a handler expression, with the local functions it calls inlined. */
+function handlerText(src: string, expr: string, depth = 0): string {
+  let out = expr;
+  if (depth > 3) return out;
+  for (const name of new Set(expr.match(/\b[a-z_$][\w$]*/gi) ?? [])) {
+    const m = new RegExp(`\\bconst\\s+${reEsc(name)}\\s*=\\s*(?:useCallback\\()?\\s*\\([^)]*\\)\\s*(?::[^=]+)?=>\\s*\\{|\\bfunction\\s+${reEsc(name)}\\s*\\([^)]*\\)[^{]*\\{`).exec(src);
+    if (!m) continue;
+    let i = m.index + m[0].length;
+    let d = 1;
+    const start = i;
+    while (i < src.length && d > 0) {
+      if (src[i] === '{') d++;
+      else if (src[i] === '}') d--;
+      i++;
+    }
+    out += '\n' + handlerText(src, src.slice(start, i - 1), depth + 1);
+  }
+  return out;
+}
+
+function numModel(ctx: Ctx): NumModel | null {
+  for (const state of ctx.stateNames) {
+    const setter = ctx.a.jsx.setters[state];
+    const display = ctx.els.find(
+      e => addressable(e) && !isDyn(e) && e.ownInterpolations.length === 1 && e.ownInterpolations[0].trim() === state
+    );
+    if (!display) continue;
+    const buttons: NumButton[] = [];
+    const others: JsxElement[] = [];
+    for (const el of ctx.els) {
+      const ev = el.events.onClick;
+      if (!ev || !addressable(el) || isDyn(el) || !ev.setters.includes(setter)) continue;
+      const body = handlerText(ctx.a.source, ev.expr);
+      const m = body.match(new RegExp(`\\b${reEsc(state)}\\s*([+-])\\s*([\\w.]+)`));
+      if (m) buttons.push({ el, dir: m[1] === '+' ? 1 : -1, step: m[2] });
+      else others.push(el);
+    }
+    if (buttons.length) return { state, display, buttons, others };
+  }
+  return null;
+}
+
+/** Numeric value of a literal or a prop in a variant (fixture value, else the prop default). */
+function numIn(ctx: Ctx, variant: string, expr: string): number | null {
+  if (/^-?\d+(\.\d+)?$/.test(expr)) return Number(expr);
+  const aliases = ctx.a.jsx.propAliases ?? {};
+  const prop = aliases[expr] ?? expr;
+  if (!propNames(ctx).includes(prop)) return null;
+  const raw = variants(ctx).find(v => v.name === variant)?.props[prop] ?? ctx.a.jsx.propDefaults[expr] ?? ctx.a.jsx.propDefaults[prop];
+  return raw !== undefined && /^-?\d+(\.\d+)?$/.test(raw) ? Number(raw) : null;
+}
+
+/** The prop that bounds the value from above (+1) or below (-1): max / maxValue / upperLimit… */
+function boundProp(ctx: Ctx, dir: 1 | -1): string | null {
+  const re = dir === 1 ? /^(max|maximum|upper|ceil)/i : /^(min|minimum|lower|floor)/i;
+  return propNames(ctx).find(p => re.test(p) && !/length|width|height/i.test(p)) ?? null;
+}
+
+/** A prop that sets the starting value: initialValue, defaultValue, startAt… */
+function initialProp(ctx: Ctx): string | null {
+  return propNames(ctx).find(p => /^(initial|default|start)/i.test(p) && !/open|checked|tab|index/i.test(p)) ?? null;
+}
+
+const UP = /\b(increment(s|ing|ed)?|increase(s|d)?|increasing|plus|go(es)? up|add(s|ing)? one|raise(s|d)?)\b/;
+const DOWN = /\b(decrement(s|ing|ed)?|decrease(s|d)?|decreasing|minus|go(es)? down|subtract(s|ing)?|lower(s|ed)?)\b/;
+
+function dirOf(ctx: Ctx): 1 | -1 | null {
+  const up = UP.test(ctx.c);
+  const down = DOWN.test(ctx.c);
+  return up === down ? null : up ? 1 : -1;
+}
+
+function numButton(ctx: Ctx, m: NumModel, dir: 1 | -1): NumButton | null {
+  const pool = m.buttons.filter(b => b.dir === dir);
+  if (pool.length === 1) return pool[0];
+  const el = best(ctx, pool.map(b => b.el), 1);
+  return pool.find(b => b.el === el) ?? null;
+}
+
+/** Variants that render the control usable: not disabled. */
+function liveVariants(ctx: Ctx): VariantInfo[] {
+  return variants(ctx).filter(v => v.props.disabled !== 'true' && v.props.readOnly !== 'true');
+}
+
+/**
+ * Lines that make `btn` clickable when its disabled state depends on the
+ * value (a decrement button at the minimum): step the other way once.
+ */
+function unblock(ctx: Ctx, m: NumModel, b: NumButton): string[] {
+  const raw = b.el.attrs.disabled;
+  if (raw === undefined || isLiteralAttr(raw)) return [];
+  const other = m.buttons.find(x => x.dir !== b.dir);
+  if (!other) return [];
+  return [`if (await ${loc(ctx, b.el)}.isDisabled()) await ${loc(ctx, other.el)}.click();`];
+}
+
+const readNum = (ctx: Ctx, m: NumModel) => `Number(await ${loc(ctx, m.display)}.textContent())`;
+
+rule('numeric-callback', ctx => {
+  if (!has(ctx, /\b(call|calls|called|fire|fires|trigger|triggers|invoke|invokes)\b/) || negatesCallback(ctx)) return null;
+  if (!has(ctx, /\b(new|updated|next|resulting|current) (value|count|number|quantity)\b/)) return null;
+  const m = numModel(ctx);
+  const dir = dirOf(ctx);
+  if (!m || !dir) return null;
+  const b = numButton(ctx, m, dir);
+  if (!b) return null;
+  const cb = mentionedCallbacks(ctx)[0] ?? firesOf(b.el)[0];
+  if (!cb || !firesOf(b.el).includes(cb)) return null;
+  const variant = liveVariants(ctx).find(v => v.name === 'default' && variantSpies(ctx, v.name, cb))?.name
+    ?? liveVariants(ctx).find(v => variantSpies(ctx, v.name, cb))?.name;
+  if (!variant) return null;
+  const step = numIn(ctx, variant, b.step);
+  if (step === null) return null;
+  return {
+    variant,
+    lines: [
+      ...unblock(ctx, m, b),
+      `const calls = (await callArgs(page, '${cb}')).length;`,
+      `const before = ${readNum(ctx, m)};`,
+      `await ${loc(ctx, b.el)}.click();`,
+      `const after = await callArgs(page, '${cb}');`,
+      `expect(after).toHaveLength(calls + 1);`,
+      `expect(after[after.length - 1]).toEqual([before ${dir === 1 ? '+' : '-'} ${step}]);`
+    ]
+  };
+});
+
+rule('numeric-step', ctx => {
+  if (has(ctx, /\b(call|calls|fire|fires|disabled|never|reset|initial|maximum|minimum)\b/)) return null;
+  if (!has(ctx, /\b(value|count|number|quantity|total|amount|by)\b/)) return null;
+  const m = numModel(ctx);
+  const dir = dirOf(ctx);
+  if (!m || !dir) return null;
+  const b = numButton(ctx, m, dir);
+  if (!b) return null;
+  // "by one step": run it where the step prop is set to something other than
+  // its default, so a hard-coded +1 cannot pass.
+  const stepProp = (ctx.a.jsx.propAliases ?? {})[b.step] ?? b.step;
+  const custom = has(ctx, /\bstep\b/) && propNames(ctx).includes(stepProp)
+    ? liveVariants(ctx).find(v => v.props[stepProp] !== undefined && v.props[stepProp] !== ctx.a.jsx.propDefaults[b.step])?.name
+    : undefined;
+  const variant = custom ?? 'default';
+  const step = numIn(ctx, variant, b.step);
+  if (step === null) return null;
+  return {
+    variant,
+    lines: [
+      ...unblock(ctx, m, b),
+      `const before = ${readNum(ctx, m)};`,
+      `await ${loc(ctx, b.el)}.click();`,
+      `await expect(${loc(ctx, m.display)}).toHaveText(String(before ${dir === 1 ? '+' : '-'} ${step}));`
+    ]
+  };
+});
+
+rule('numeric-boundary', ctx => {
+  if (!has(ctx, /\bdisabled\b/) || !has(ctx, /\b(reach|reaches|reached|at|hits?)\b/)) return null;
+  const side: 1 | -1 | null = has(ctx, /\b(max|maximum|upper|highest)\b/) ? 1 : has(ctx, /\b(min|minimum|lower|lowest)\b/) ? -1 : null;
+  const m = numModel(ctx);
+  if (!m || !side) return null;
+  const named = dirOf(ctx);
+  if (named && named !== side) return null; // "the increment button … minimum": not what we can check
+  const b = numButton(ctx, m, side);
+  const bound = boundProp(ctx, side);
+  if (!b || !bound || b.el.attrs.disabled === undefined) return null;
+  // Start away from the bound when a fixture allows it, so the button has to
+  // become disabled rather than start that way.
+  const init = initialProp(ctx);
+  const variant =
+    (init && liveVariants(ctx).find(v => {
+      const i = numIn(ctx, v.name, init);
+      const lim = numIn(ctx, v.name, bound);
+      return i !== null && lim !== null && i !== lim && v.props[init] !== undefined;
+    })?.name) || 'default';
+  const lim = numIn(ctx, variant, bound);
+  const step = numIn(ctx, variant, b.step);
+  if (lim === null || step === null) return null;
+  const start = init ? numIn(ctx, variant, init) : null;
+  const exact = start !== null && Math.abs(lim - start) % step === 0;
+  const btn = loc(ctx, b.el);
+  return {
+    variant,
+    lines: [
+      `for (let i = 0; i < 50 && (await ${btn}.isEnabled()); i++) await ${btn}.click();`,
+      `await expect(${btn}).toBeDisabled();`,
+      exact
+        ? `await expect(${loc(ctx, m.display)}).toHaveText('${lim}');`
+        : `expect(${readNum(ctx, m)}).${side === 1 ? 'toBeGreaterThanOrEqual' : 'toBeLessThanOrEqual'}(${lim});`
+    ]
+  };
+});
+
+rule('numeric-clamp', ctx => {
+  if (!has(ctx, /\b(never|always|cannot|can't|not (go|exceed))\b|within/)) return null;
+  const above = has(ctx, /\b(above|over|exceed|exceeds|greater than|higher than)\b.*\b(max|maximum)\b|\bwithin\b/);
+  const below = has(ctx, /\b(below|under|less than|lower than)\b.*\b(min|minimum)\b|\bwithin\b/);
+  const m = numModel(ctx);
+  if (!m || (!above && !below)) return null;
+  const sides = ([1, -1] as const).filter(s => (s === 1 ? above : below));
+  const parts = sides.map(s => ({ s, b: numButton(ctx, m, s), bound: boundProp(ctx, s) }));
+  if (parts.some(p => !p.b || !p.bound)) return null;
+  // Boundary-value analysis: prefer a fixture whose step does not divide the
+  // range, where "one more step" would overshoot unless the code clamps.
+  const lo = boundProp(ctx, -1);
+  const hi = boundProp(ctx, 1);
+  const overshoots = (v: string) => {
+    const st = numIn(ctx, v, parts[0].b!.step);
+    const a = lo ? numIn(ctx, v, lo) : null;
+    const z = hi ? numIn(ctx, v, hi) : null;
+    return st !== null && a !== null && z !== null && st > 0 && (z - a) % st !== 0;
+  };
+  const variant = liveVariants(ctx).find(v => overshoots(v.name))?.name ?? 'default';
+  const lines: string[] = [];
+  for (const p of parts) {
+    const lim = numIn(ctx, variant, p.bound!);
+    if (lim === null) return null;
+    const btn = loc(ctx, p.b!.el);
+    lines.push(
+      `for (let i = 0; i < 50 && (await ${btn}.isEnabled()); i++) {`,
+      `  await ${btn}.click();`,
+      `  expect(${readNum(ctx, m)}).${p.s === 1 ? 'toBeLessThanOrEqual' : 'toBeGreaterThanOrEqual'}(${lim});`,
+      `}`,
+      `expect(${readNum(ctx, m)}).${p.s === 1 ? 'toBeLessThanOrEqual' : 'toBeGreaterThanOrEqual'}(${lim});`
+    );
+  }
+  return { variant, lines };
+});
+
+rule('numeric-reset', ctx => {
+  if (!has(ctx, /\b(reset|resets|restore|restores)\b/) || !has(ctx, /\b(initial|original|starting|default)\b/)) return null;
+  const m = numModel(ctx);
+  if (!m) return null;
+  const r = best(ctx, m.others, 1);
+  if (!r) return null;
+  const init = initialProp(ctx);
+  // A fixture with a non-zero start distinguishes "back to the initial value" from "back to 0".
+  const variant =
+    (init && liveVariants(ctx).find(v => v.props[init] !== undefined && numIn(ctx, v.name, init) !== 0)?.name) || 'default';
+  const up = m.buttons.find(b => b.dir === 1);
+  const down = m.buttons.find(b => b.dir === -1);
+  const move = up && down
+    ? `if (await ${loc(ctx, up.el)}.isEnabled()) await ${loc(ctx, up.el)}.click(); else await ${loc(ctx, down.el)}.click();`
+    : `await ${loc(ctx, (up ?? down)!.el)}.click();`;
+  const start = init ? numIn(ctx, variant, init) : null;
+  return {
+    variant,
+    lines: [
+      ...(start !== null ? [`await expect(${loc(ctx, m.display)}).toHaveText('${start}');`] : []),
+      `const initial = (await ${loc(ctx, m.display)}.textContent()) ?? '';`,
+      move,
+      `await expect(${loc(ctx, m.display)}).not.toHaveText(initial);`,
+      `await ${loc(ctx, r)}.click();`,
+      `await expect(${loc(ctx, m.display)}).toHaveText(initial);`
+    ]
+  };
+});
+
+rule('numeric-initial', ctx => {
+  if (!has(ctx, /\b(initial|starting|default)\b/) || !has(ctx, /\b(display|displays|show|shows|render|renders)\b/) || has(ctx, /reset|restore/)) return null;
+  const m = numModel(ctx);
+  const init = initialProp(ctx);
+  if (!m || !init) return null;
+  const lo = boundProp(ctx, -1);
+  const hi = boundProp(ctx, 1);
+  const v = liveVariants(ctx).find(x => {
+    if (x.props[init] === undefined) return false;
+    const i = numIn(ctx, x.name, init);
+    const a = lo ? numIn(ctx, x.name, lo) : null;
+    const z = hi ? numIn(ctx, x.name, hi) : null;
+    return i !== null && i !== 0 && (a === null || i >= a) && (z === null || i <= z);
+  });
+  if (!v) return null;
+  return { variant: v.name, lines: [`await expect(${loc(ctx, m.display)}).toHaveText('${numIn(ctx, v.name, init)}');`] };
+});
+
+rule('numeric-frozen', ctx => {
+  if (!has(ctx, /\bdisabled\b/) || !has(ctx, /\b(none|no|any|all|every)\b.*\b(buttons?|controls?)\b/)) return null;
+  const m = numModel(ctx);
+  if (!m) return null;
+  const variant = variantWith(ctx, 'disabled', v => v === 'true');
+  if (!variant) return null;
+  const clickable = [...m.buttons.map(b => b.el), ...m.others];
+  const cbs = [...new Set(clickable.flatMap(firesOf))].filter(cb => variantSpies(ctx, variant, cb));
+  const lines = [`const initial = (await ${loc(ctx, m.display)}.textContent()) ?? '';`];
+  for (const el of clickable) {
+    lines.push(`await expect(${loc(ctx, el)}).toBeDisabled();`, `await ${loc(ctx, el)}.click({ force: true });`);
+  }
+  lines.push(`await expect(${loc(ctx, m.display)}).toHaveText(initial);`, ...cbs.map(cb => calledLine(cb, true)));
+  return { variant, lines };
+});
+
 /**
  * Props an element needs to be rendered at all: {dismissible && <button/>}
  * needs dismissible truthy, {!compact && ...} needs compact falsy.
