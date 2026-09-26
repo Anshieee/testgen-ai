@@ -3,11 +3,15 @@ import * as path from 'path';
 import { GeneratedTest, UserStory } from './types';
 import { SpecWriter } from './spec-writer';
 import { ComponentParser } from './component-parser';
+import { ensureFixture } from './fixture-generator';
 
 export class TestGenerator {
   private writer: SpecWriter;
   private componentParser: ComponentParser;
   private outputDir: string;
+  /** Generate harness fixtures from prop types for components that have none. */
+  autoFixtures = true;
+  lastFixture: { added: boolean; variants: string[] } | null = null;
 
   constructor(outputDir: string = 'tests/e2e') {
     this.writer = new SpecWriter();
@@ -28,6 +32,8 @@ export class TestGenerator {
     const componentCode = fs.readFileSync(componentPath, 'utf-8');
     const componentAnalysis = this.componentParser.parseComponent(componentPath);
     const userStory = this.parseUserStory(userStoryPath);
+    // Zero-config: derive harness fixtures from prop types when none exist.
+    if (this.autoFixtures) this.lastFixture = ensureFixture(componentAnalysis);
 
     const spec = this.writer.generate({
       componentCode,

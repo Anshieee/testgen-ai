@@ -1,36 +1,17 @@
+/// <reference types="vite/client" />
 import React, { useMemo, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { fixtures, controlled } from './fixtures';
 
-import { Button } from '../examples/Button';
-import { Accordion } from '../examples/Accordion';
-import { Dropdown } from '../examples/Dropdown';
-import { Stepper } from '../examples/Stepper';
-import { DataTable } from '../examples/DataTable';
-import { Modal } from '../examples/Modal';
-import { Tabs } from '../examples/Tabs';
-import { LoginForm } from '../examples/LoginForm';
-import { FileUpload } from '../examples/FileUpload';
-import { Pagination } from '../examples/Pagination';
-import { Tooltip } from '../examples/Tooltip';
-import { Toggle } from '../examples/Toggle';
-import { Rating } from '../examples/Rating';
-
-const registry: Record<string, React.ComponentType<any>> = {
-  Button,
-  Accordion,
-  Dropdown,
-  Stepper,
-  DataTable,
-  Modal,
-  Tabs,
-  LoginForm,
-  FileUpload,
-  Pagination,
-  Tooltip,
-  Toggle,
-  Rating
-};
+// Every component in examples/ is registered automatically: a file
+// examples/Foo.tsx must export `Foo` (named) or a default export.
+const modules = import.meta.glob('../examples/*.tsx', { eager: true }) as Record<string, Record<string, unknown>>;
+const registry: Record<string, React.ComponentType<any>> = {};
+for (const [file, mod] of Object.entries(modules)) {
+  const name = file.split('/').pop()!.replace(/\.tsx$/, '');
+  const C = (mod[name] ?? mod.default) as React.ComponentType<any> | undefined;
+  if (C) registry[name] = C;
+}
 
 window.__calls = [];
 (window as any).__props = {};

@@ -1,0 +1,189 @@
+#!/usr/bin/env node
+/**
+ * TestGenAI as an MCP server (stdio), so an agent such as IBM Bob can call it
+ * as a tool:
+ *
+ *   testgen_analyze   what TestGenAI can see in a component (write testable stories)
+ *   testgen_generate  story -> Playwright spec; per-criterion rule or pending
+ *   testgen_run       run a component's generated spec, summarize pass/fail
+ *
+ * Configured for Bob in .bob/mcp.json. Paths are resolved against the project
+ * root (the parent of this file's directory), whatever the launch directory.
+ */
+import * as fs from 'fs';
+import * as path from 'path';
+import * as os from 'os';
+import { spawnSync } from 'child_process';
+import { z } from 'zod';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { ComponentParser } from './component-parser';
+import { TestGenerator } from './test-generator';
+import { readFixtures, clearFixtureCache } from './fixture-reader';
+
+// stdout carries the MCP protocol; anything else must go to stderr.
+console.log = (...a: unknown[]) => console.error(...a);
+
+const ROOT = process.env.TESTGEN_ROOT ?? path.resolve(__dirname, '..');
+process.chdir(ROOT);
+
+function componentPaths(component: string, story?: string): { tsx: string; story: string; name: string } {
+  const tsx = component.endsWith('.tsx') ? component : path.join('examples', `${component}.tsx`);
+  const name = path.basename(tsx, '.tsx');
+  const storyPath = story ?? path.join(path.dirname(tsx), `${name}.story.md`);
+  if (!fs.existsSync(tsx)) throw new Error(`component not found: ${tsx}`);
+  return { tsx, story: storyPath, name };
+}
+
+const text = (s: string) => ({ content: [{ type: 'text' as const, text: s }] });
+const fail = (e: unknown) => ({ ...text(`Error: ${e instanceof Error ? e.message : String(e)}`), isError: true });
+
+const server = new McpServer({ name: 'testgen-ai', version: '0.2.0' });
+
+server.registerTool(
+  'testgen_analyze',
+  {
+    title: 'Analyze a React component',
+    description:
+      'Show what TestGenAI can ground assertions in for a component: data-testids, which element fires which callback or state change, conditionally rendered elements, state-dependent text/classes/aria, and the harness fixture variants. Use it before writing acceptance criteria so they are concrete and testable.',
+    inputSchema: { component: z.string().describe('Component name in examples/ (e.g. "Rating") or a path to a .tsx file') }
+  },
+  async ({ component }) => {
+    try {
+      const { tsx, name } = componentPaths(component);
+      const a = new ComponentParser().parseComponent(tsx);
+      const lines: string[] = [`# ${name}`, ''];
+      lines.push(`Props: ${a.props.map(p => `${p.name}${p.optional ? '?' : ''}: ${p.type}`).join('; ') || '(none)'}`);
+      lines.push(`State: ${Object.entries(a.jsx.setters).map(([s, set]) => `${s} (${set})`).join(', ') || '(none)'}`);
+      lines.push(`Callbacks: ${a.callbacks.map(c => c.name).join(', ') || '(none)'}`, '', '## Elements');
+      for (const e of a.jsx.elements) {
+        const id = e.testId ? (e.testId.dynamic ? `${e.testId.prefix}* (one per item)` : e.testId.raw) : null;
+        if (!id && !e.attrs.role) continue;
+        const bits: string[] = [`<${e.tag}> ${id ?? `role=${e.attrs.role}`}`];
+        for (const [ev, info] of Object.entries(e.events)) {
+          const effects = [...info.setters, ...info.callbacks];
+          if (effects.length) bits.push(`${ev} -> ${effects.join(', ')}`);
+        }
+        if (e.conditions.length) bits.push(`rendered when ${e.conditions.join(' && ')}`);
+        if (e.ownInterpolations.length) bits.push(`shows {${e.ownInterpolations.join('}, {')}}`);
+        if (e.classLiterals.length) bits.push(`class ${e.classLiterals.map(c => `'${c.cls}' when ${c.cond}`).join(', ')}`);
+        const aria = Object.keys(e.attrs).filter(k => k.startsWith('aria-'));
+        if (aria.length) bits.push(aria.join(', '));
+        if (e.attrs.disabled) bits.push(`disabled=${e.attrs.disabled}`);
+        lines.push(`- ${bits.join(' | ')}`);
+      }
+      clearFixtureCache();
+      const fx = readFixtures()[name];
+      lines.push('', '## Harness variants');
+      if (fx?.variants.length) for (const v of fx.variants) lines.push(`- ${v.name}: ${JSON.stringify(v.props)}`);
+      else lines.push('- none yet: testgen_generate will derive them from the prop types');
+      return text(lines.join('\n'));
+    } catch (e) {
+      return fail(e);
+    }
+  }
+);
+
+server.registerTool(
+  'testgen_generate',
+  {
+    title: 'Generate Playwright tests from a user story',
+    description:
+      "Turn a component's acceptance criteria (Component.story.md) into a Playwright spec. Every criterion becomes either a real assertion, labelled with the rule that grounds it in the component code, or test.fixme() when TestGenAI cannot prove it. Harness fixtures are derived from prop types if the component has none.",
+    inputSchema: {
+      component: z.string().describe('Component name in examples/ or a path to a .tsx file'),
+      story: z.string().optional().describe('Path to the .story.md (defaults to <Component>.story.md next to it)')
+    }
+  },
+  async ({ component, story }) => {
+    try {
+      const p = componentPaths(component, story);
+      if (!fs.existsSync(p.story)) throw new Error(`story not found: ${p.story}`);
+      clearFixtureCache();
+      const gen = new TestGenerator('tests/e2e');
+      const r = await gen.generateTestsForComponent(p.tsx, p.story);
+      const rows: string[] = [];
+      const re = /\/\/ derived by rule: ([\w-]+)\n\s*test\('((?:\\'|[^'])*)'|test\.fixme\('((?:\\'|[^'])*)'/g;
+      for (const m of r.content.matchAll(re)) {
+        if (m[1]) rows.push(`ASSERTED [${m[1]}]  ${m[2].replace(/\\'/g, "'")}`);
+        else rows.push(`PENDING  ${m[3].replace(/\\'/g, "'")}`);
+      }
+      const head = [
+        `Wrote tests/e2e/${r.fileName} in ${r.durationMs} ms`,
+        `${r.implemented.length} of ${r.implemented.length + r.deferred.length} criteria asserted, ${r.deferred.length} pending (test.fixme).`,
+        gen.lastFixture?.added ? `Added harness fixtures from prop types: variants ${gen.lastFixture.variants.join(', ')}.` : null,
+        '',
+        ...rows,
+        '',
+        'PENDING criteria are not faked. To cover one, reword it to name the element and the observable result (see testgen_analyze), or write that test by hand.'
+      ].filter((l): l is string => l !== null);
+      return text(head.join('\n'));
+    } catch (e) {
+      return fail(e);
+    }
+  }
+);
+
+server.registerTool(
+  'testgen_run',
+  {
+    title: 'Run the generated tests',
+    description:
+      "Run a component's generated Playwright spec against the harness and summarize passed, failed and pending tests, with the first lines of each failure.",
+    inputSchema: { component: z.string().describe('Component name, e.g. "Rating"') }
+  },
+  async ({ component }) => {
+    try {
+      const name = path.basename(component, '.tsx');
+      const spec = path.join('tests', 'e2e', `${name}.spec.ts`);
+      if (!fs.existsSync(spec)) throw new Error(`no spec yet: run testgen_generate for ${name} first`);
+      const out = path.join(os.tmpdir(), `testgen-run-${name}-${Date.now()}.json`);
+      const res = spawnSync('npx', ['playwright', 'test', spec, '--reporter=json'], {
+        cwd: ROOT,
+        env: { ...process.env, PLAYWRIGHT_JSON_OUTPUT_NAME: out },
+        encoding: 'utf-8',
+        timeout: 240_000
+      });
+      if (!fs.existsSync(out)) {
+        throw new Error(`playwright did not produce a report:\n${(res.stderr || res.stdout || '').slice(-1500)}`);
+      }
+      const report = JSON.parse(fs.readFileSync(out, 'utf-8'));
+      const tally = { passed: 0, failed: 0, pending: 0 };
+      const failures: string[] = [];
+      const walk = (s: any) => {
+        (s.suites ?? []).forEach(walk);
+        for (const sp of s.specs ?? []) {
+          for (const t of sp.tests) {
+            const last = t.results[t.results.length - 1];
+            if (t.status === 'skipped') tally.pending++;
+            else if (last?.status === 'passed') tally.passed++;
+            else {
+              tally.failed++;
+              const msg = String(last?.error?.message ?? '')
+                .replace(/\x1b\[[0-9;]*m/g, '')
+                .split('\n')
+                .filter(Boolean)
+                .slice(0, 4)
+                .join(' | ');
+              failures.push(`FAILED  ${sp.title}\n        ${msg}`);
+            }
+          }
+        }
+      };
+      walk(report);
+      return text([`${name}: ${tally.passed} passed, ${tally.failed} failed, ${tally.pending} pending (fixme)`, ...failures].join('\n'));
+    } catch (e) {
+      return fail(e);
+    }
+  }
+);
+
+async function main() {
+  await server.connect(new StdioServerTransport());
+  console.error(`testgen-ai MCP server ready (root: ${ROOT})`);
+}
+
+main().catch(e => {
+  console.error(e);
+  process.exit(1);
+});

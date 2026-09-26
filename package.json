@@ -17,7 +17,9 @@
     "testgen": "ts-node src/cli.ts generate",
     "testgen:all": "ts-node src/cli.ts batch examples examples",
     "mutation": "ts-node scripts/mutation-check.ts tests/e2e generated",
-    "results": "ts-node scripts/summarize-results.ts"
+    "results": "ts-node scripts/summarize-results.ts",
+    "mcp": "ts-node --transpile-only src/mcp-server.ts",
+    "mcp:smoke": "ts-node --transpile-only scripts/mcp-smoke.ts"
   },
   "keywords": [
     "testing",
@@ -30,8 +32,10 @@
   "author": "TestGenAI",
   "license": "MIT",
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.30.1",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "zod": "^4.6.5"
   },
   "devDependencies": {
     "@playwright/test": "^1.40.0",

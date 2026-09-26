@@ -54,7 +54,10 @@ function entries(body: string): [string, string][] {
   const out: [string, string][] = [];
   let i = 0;
   while (i < body.length) {
-    const m = body.slice(i).match(/^[\s,]*([A-Za-z_$][\w$]*|'[^']*'|"[^"]*")\s*:\s*/);
+    // Skip separators and comments between entries.
+    const gap = body.slice(i).match(/^(?:[\s,]+|\/\/[^\n]*|\/\*[\s\S]*?\*\/)*/);
+    if (gap) i += gap[0].length;
+    const m = body.slice(i).match(/^([A-Za-z_$][\w$]*|'[^']*'|"[^"]*")\s*:\s*/);
     if (!m) break;
     const key = m[1].replace(/^['"]|['"]$/g, '');
     i += m[0].length;
@@ -99,6 +102,11 @@ function namedObject(src: string, exportName: string): string | null {
 }
 
 let cache: { file: string; data: Record<string, ComponentFixtures> } | null = null;
+
+/** Forget parsed fixtures, e.g. after a generated entry was appended. */
+export function clearFixtureCache(): void {
+  cache = null;
+}
 
 export function readFixtures(
   file = process.env.TESTGEN_FIXTURES ?? path.resolve('harness/fixtures.tsx')
