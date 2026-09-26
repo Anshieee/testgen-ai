@@ -2,6 +2,8 @@
 
 **AI-written tests can lie. TestGenAI makes every test prove itself.**
 
+🎬 **Demo video (2:49):** [docs/demo.mp4](docs/demo.mp4) · Built for the IBM Bob Hackathon 2026 · Repo: https://github.com/pranuthi777/testgen-ai
+
 A green test suite is not the same as a useful one. Our first version generated 63 passing Playwright tests that caught only **3 of 28** planted bugs. TestGenAI now turns a React component plus a plain-English user story into Playwright tests, and it refuses to trust any test, its own included, until that test has caught a real bug.
 
 | Layer | What it does | Who does it |
@@ -168,7 +170,9 @@ Rules refuse rather than guess. `polarityOk` rejects an assertion whose directio
 ## Quick start
 
 ```bash
+git clone https://github.com/pranuthi777/testgen-ai.git && cd testgen-ai
 npm install
+npx playwright install chromium
 npm run testgen -- examples/Toggle.tsx examples/Toggle.story.md   # → tests/e2e/Toggle.spec.ts
 npx playwright test tests/e2e/Toggle.spec.ts
 npx ts-node src/cli.ts verify Toggle                                # prove the tests

@@ -13,7 +13,7 @@
 - [ ] Push:
   ```bash
   cd ~/Documents/testgen-ai
-  git remote add github https://github.com/<you>/testgen-ai.git
+  git remote add github https://github.com/pranuthi777/testgen-ai.git
   git push -u github master
   ```
 - [ ] Put the repo URL in the deck's last slide (placeholder `[github.com/____/testgen-ai]`)
