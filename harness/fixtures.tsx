@@ -118,6 +118,11 @@ export const fixtures: Record<string, Record<string, Fixture>> = {
     left: { props: { content: 'Helpful hint', children: <button>Hover me</button>, position: 'left', delay: 0 } },
     right: { props: { content: 'Helpful hint', children: <button>Hover me</button>, position: 'right', delay: 0 } },
     delayed: { props: { content: 'Helpful hint', children: <button>Hover me</button>, delay: 600 } }
+  },
+  Toggle: {
+    default: { props: { label: 'Dark mode', onChange: spy('onChange') } },
+    checked: { props: { label: 'Dark mode', checked: true, onChange: spy('onChange') } },
+    disabled: { props: { label: 'Dark mode', disabled: true, onChange: spy('onChange') } }
   }
 };
 
