@@ -33,6 +33,13 @@ function titleCase(name: string): string {
   return name.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, c => c.toUpperCase());
 }
 
+/** Literals of a union type alias declared in the file: type Severity = 'info' | 'error'. */
+function typeAliasLiterals(source: string, type: string): string[] {
+  if (!/^\w+$/.test(type)) return [];
+  const decl = source.match(new RegExp(`type\\s+${type}\\s*=\\s*([^;\\n]+)`));
+  return decl ? stringLiterals(decl[1]) : [];
+}
+
 function stringLiterals(type: string): string[] {
   return [...type.matchAll(/'([^']*)'|"([^"]*)"/g)].map(m => m[1] ?? m[2]);
 }
@@ -133,13 +140,18 @@ export function generateFixture(a: ComponentAnalysis): GeneratedFixture {
       else if (v !== null) extra.push({ name: p.name.toLowerCase(), prop: p.name, value: v });
       continue;
     }
-    const lits = stringLiterals(t);
+    const lits = stringLiterals(t) .length ? stringLiterals(t) : typeAliasLiterals(a.source, t);
     const isLiteralUnion = lits.length > 0 && t.replace(/'[^']*'|"[^"]*"/g, '').replace(/[|\s]/g, '') === '';
-    if (/^string$/.test(t) || isLiteralUnion) {
-      if (!p.optional) base.push(`${p.name}: ${sampleString(p.name, t)}`);
-      else if (lits.length > 1) extra.push({ name: lits[1].replace(/\W+/g, '_'), prop: p.name, value: `'${lits[1]}'` });
-      else if (!lits.length && /label|title|text|placeholder|name/i.test(p.name))
+    if (/^string$/.test(t) || isLiteralUnion || lits.length > 1) {
+      if (!p.optional) base.push(`${p.name}: ${lits.length ? `'${lits[0]}'` : sampleString(p.name, t)}`);
+      else if (lits.length > 1) {
+        // One variant per value; the component's default covers the first.
+        for (const l of lits.slice(1)) extra.push({ name: l.replace(/\W+/g, '_'), prop: p.name, value: `'${l}'` });
+      } else if (!lits.length && /label|title|text|placeholder|name|heading|caption|description/i.test(p.name)) {
+        // Shown by default, plus a variant without it for "when no title is provided".
         base.push(`${p.name}: ${sampleString(p.name, t)}`);
+        extra.push({ name: `no${p.name.charAt(0).toUpperCase()}${p.name.slice(1)}`, prop: p.name, value: '' });
+      }
       continue;
     }
     if (/ReactNode|JSX\.Element|ReactElement/.test(t)) {
@@ -164,7 +176,8 @@ export function generateFixture(a: ComponentAnalysis): GeneratedFixture {
   for (const e of extra) {
     if (seen.has(e.name)) continue;
     seen.add(e.name);
-    variants.push([e.name, [...base.filter(b => !b.startsWith(`${e.prop}:`)), `${e.prop}: ${e.value}`]]);
+    const rest = base.filter(b => !b.startsWith(`${e.prop}:`));
+    variants.push([e.name, e.value === '' ? rest : [...rest, `${e.prop}: ${e.value}`]]);
   }
 
   const entry = [

@@ -1,0 +1,56 @@
+{
+  "testDir": "tests/e2e",
+  "caught": 6,
+  "total": 6,
+  "results": [
+    {
+      "component": "Alert",
+      "description": "dismiss does not remove the alert",
+      "caught": true,
+      "by": [
+        "Clicking the dismiss button removes the alert from the page",
+        "After dismissal the alert is no longer visible"
+      ]
+    },
+    {
+      "component": "Alert",
+      "description": "onDismiss never called",
+      "caught": true,
+      "by": [
+        "Clicking the dismiss button calls the onDismiss callback"
+      ]
+    },
+    {
+      "component": "Alert",
+      "description": "dismiss button shown even when not dismissible",
+      "caught": true,
+      "by": [
+        "A non-dismissible alert does not show a dismiss button"
+      ]
+    },
+    {
+      "component": "Alert",
+      "description": "empty title element rendered when no title",
+      "caught": true,
+      "by": [
+        "When no title is provided, the title area is not rendered"
+      ]
+    },
+    {
+      "component": "Alert",
+      "description": "severity class hard-coded to info",
+      "caught": true,
+      "by": [
+        "The alert reflects the correct severity: info, success, warning, and error variants are all supported"
+      ]
+    },
+    {
+      "component": "Alert",
+      "description": "dismiss button loses its accessible label",
+      "caught": true,
+      "by": [
+        "The dismiss button has an accessible label so screen-reader users know its purpose"
+      ]
+    }
+  ]
+}

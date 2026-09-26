@@ -194,7 +194,7 @@ function unreachable(ctx: Ctx, el: JsxElement): boolean {
   return el.conditions.length > 0 && !gatingStates(ctx, el).length && !el.conditions.every(c => propNames(ctx).some(p => refs(c, p)));
 }
 
-const PURPOSE = /^(true|false|variant|mode|toggle|click|clicking|interaction|render|display|show|visible|present|contain|appear|include|text|component|clickable|navigation|accessibility|accessible|customizable|customisable|customize|customise|custom|value|provided|work|state)$/;
+const PURPOSE = /^(true|false|variant|mode|toggle|click|clicking|interaction|render|display|show|visible|present|contain|appear|include|text|component|clickable|navigation|accessibility|accessible|customizable|customisable|customize|customise|custom|value|provided|passed|given|supplied|work|state)$/;
 
 function withAncestors(ctx: Ctx, els: JsxElement[]): JsxElement[] {
   const out = new Set<JsxElement>();
@@ -800,6 +800,35 @@ rule('hover-preview', ctx => {
   return { variant: 'default', lines };
 });
 
+// --- order and per-value styling ---------------------------------------------------
+
+// "the title appears above the message"
+rule('order', ctx => {
+  const m = ctx.c.match(/\b([a-z]+)\s+(?:(?:appears?|is|are|shows?|renders?|displays?|comes?|sits?)\s+)?(above|below|before|after)\s+(?:the\s+)?([a-z]+)/);
+  if (!m) return null;
+  const [, a, rel, b] = m;
+  const find = (w: string) => ctx.els.find(e => addressable(e) && !isDyn(e) && elTokens(e).id.has(canon(w)) && !ctx.compWords.has(canon(w)));
+  const first = find(rel === 'above' || rel === 'before' ? a : b);
+  const second = find(rel === 'above' || rel === 'before' ? b : a);
+  if (!first || !second || first === second) return null;
+  const pre = reveal(ctx, first);
+  if (pre === null || reveal(ctx, second)?.length) return null;
+  return {
+    variant: 'default',
+    lines: [
+      ...pre,
+      `await expect(${loc(ctx, first)}).toBeVisible();`,
+      `await expect(${loc(ctx, second)}).toBeVisible();`,
+      `// Document order; the harness loads no stylesheet, so "above" is checked as "comes first".`,
+      `const inOrder = await page.evaluate(([x, y]) => {`,
+      `  const a = document.querySelector(x)!, b = document.querySelector(y)!;`,
+      `  return !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);`,
+      `}, ['${sel(ctx, first)}', '${sel(ctx, second)}']);`,
+      `expect(inOrder).toBe(true);`
+    ]
+  };
+});
+
 // --- quoted text ------------------------------------------------------------------
 rule('quoted-text', ctx => {
   const q = ctx.raw.match(/"([^"]+)"/);
@@ -1364,7 +1393,60 @@ function mainPanel(ctx: Ctx): JsxElement | null {
   return null;
 }
 
+// --- absence: "a non-dismissible alert does not show a dismiss button" ---------------
+const ABSENCE = /\b(does not|doesn't|do not|don't|never|no longer) (show|display|render|appear|contain|have|include)\b|\bis not (rendered|shown|displayed|visible|present)\b|\bnot (rendered|shown|displayed)\b|\b(isn't|aren't|are not) (rendered|shown|displayed)\b/;
+
+rule('absent-when-prop', ctx => {
+  if (!ABSENCE.test(ctx.c)) return null;
+  const pool = ctx.els.filter(e => addressable(e) && !isDyn(e) && propGates(ctx, e).length);
+  const el = best(ctx, pool, 1);
+  if (!el) return null;
+  const gates = propGates(ctx, el);
+  // Absent where the gate fails, present where it holds: the test cannot pass
+  // just because the selector matches nothing.
+  const negate = gates.map(g => ({ ...g, truthy: !g.truthy }));
+  const without = variants(ctx).find(v => satisfies(ctx, v.name, negate.slice(0, 1)));
+  const withIt = variants(ctx).find(v => satisfies(ctx, v.name, gates));
+  if (!without || !withIt) return null;
+  return {
+    variant: without.name,
+    lines: [
+      `await expect(${loc(ctx, el)}).toHaveCount(0);`,
+      `// Same selector in a setup that renders it, so the absence above is meaningful.`,
+      goto(ctx, withIt.name),
+      `await expect(${loc(ctx, el)}).toBeVisible();`
+    ]
+  };
+});
+
+// A component that renders nothing after an action: if (dismissed) return null
+rule('removes-self', ctx => {
+  if (!has(ctx, /\bremov|no longer (visible|shown|displayed|rendered|on the page)|disappear|goes away|hides? (itself|the \w+)/)) return null;
+  const early = ctx.a.jsx.earlyReturnNull;
+  if (!early) return null;
+  const state = ctx.stateNames.find(st => refs(early, st));
+  if (!state) return null;
+  const setter = ctx.a.jsx.setters[state];
+  const actors = ctx.els.filter(e => addressable(e) && e.events.onClick?.setters.includes(setter));
+  const actor = best(ctx, actors, 1) ?? (actors.length === 1 ? actors[0] : null);
+  if (!actor) return null;
+  const root = ctx.els.find(e => e.parent === null && addressable(e));
+  const pre = reveal(ctx, actor);
+  if (pre === null) return null;
+  return {
+    variant: 'default',
+    lines: [
+      ...pre,
+      ...(root ? [`await expect(${loc(ctx, root)}).toBeVisible();`] : []),
+      `await ${loc(ctx, actor)}.click();`,
+      `// ${ctx.a.name} returns null once ${early}.`,
+      `await expect(page.locator('[data-testid="harness-root"]')).toBeEmpty();`
+    ]
+  };
+});
+
 rule('close-action', ctx => {
+  if (ABSENCE.test(ctx.c)) return null;
   if (!has(ctx, /\bcloses\b|\bclosing\b|\bclose[sd]? (the |a )?(modal|menu|dialog|dropdown|panel|popup|popover|it)\b|\bdismiss/)) return null;
   if (has(ctx, /\bis (hidden|visible)\b/)) return null;
   const panel = mainPanel(ctx);
@@ -1785,7 +1867,7 @@ rule('navigation', ctx => {
 
 // --- aria -------------------------------------------------------------------------
 rule('aria', ctx => {
-  if (!has(ctx, /aria|\brole/)) return null;
+  if (!has(ctx, /aria|\brole|accessible (label|name)|screen.?reader/)) return null;
   const lines: string[] = [];
   let variant = 'default';
 
@@ -1899,7 +1981,7 @@ rule('aria', ctx => {
     return { variant, lines };
   }
 
-  if (has(ctx, /aria-?label/)) {
+  if (has(ctx, /aria-?label|accessible (label|name)/)) {
     const holders = ctx.els.filter(e => e.attrs['aria-label'] !== undefined && addressable(e));
     const named = allMatching(ctx, holders, 1).filter(e => [...ctx.w].some(w => elTokens(e).id.has(w) && !ctx.compWords.has(w)));
     if (!named.length) return null;
@@ -1932,7 +2014,12 @@ rule('class-from-prop', ctx => {
     for (const part of el.classFromExpr) {
       const prop = ctx.a.props.find(p => p.name === part.expr);
       if (!prop) continue;
-      const union = [...prop.type.matchAll(/'([^']+)'/g)].map(m => m[1]);
+      let union = [...prop.type.matchAll(/'([^']+)'/g)].map(m => m[1]);
+      if (!union.length && /^\w+$/.test(prop.type.trim())) {
+        // A union declared as a type alias in the file: type AlertSeverity = 'info' | ...
+        const decl = ctx.a.source.match(new RegExp(`type\\s+${prop.type.trim()}\\s*=\\s*([^;\\n]+)`));
+        if (decl) union = [...decl[1].matchAll(/'([^']+)'/g)].map(m => m[1]);
+      }
       if (!union.length) continue;
       let values = union.filter(v => new RegExp(`\\b${reEsc(v)}\\b`).test(ctx.c));
       if (!values.length && ctx.c.includes(prop.name.toLowerCase()) && has(ctx, /styl|class|appli/)) values = union;
@@ -2412,6 +2499,51 @@ rule('prevent-when-blocked', ctx => {
 });
 
 /**
+ * Props an element needs to be rendered at all: {dismissible && <button/>}
+ * needs dismissible truthy, {!compact && ...} needs compact falsy.
+ */
+function propGates(ctx: Ctx, el: JsxElement): { prop: string; truthy: boolean }[] {
+  const out: { prop: string; truthy: boolean }[] = [];
+  const aliases = ctx.a.jsx.propAliases ?? {};
+  for (const cond of el.conditions) {
+    for (const part of cond.split('&&').map(x => x.trim().replace(/^\((.*)\)$/, '$1').trim())) {
+      const m = part.match(/^(!?)\s*([A-Za-z_$][\w$]*)$/);
+      if (!m) continue;
+      const name = aliases[m[2]] ?? m[2];
+      if (ctx.stateNames.includes(m[2]) || !propNames(ctx).includes(name)) continue;
+      out.push({ prop: name, truthy: m[1] !== '!' });
+    }
+  }
+  return out;
+}
+
+function satisfies(ctx: Ctx, variant: string, gates: { prop: string; truthy: boolean }[]): boolean {
+  const v = variants(ctx).find(x => x.name === variant);
+  if (!v) return false;
+  return gates.every(g => {
+    const val = v.props[g.prop] ?? ctx.a.jsx.propDefaults[g.prop];
+    const on = val !== undefined && val !== 'false' && val !== "''" && val !== '""' && val !== '0';
+    return on === g.truthy;
+  });
+}
+
+/**
+ * Rules pick 'default' unless the criterion calls for a setup. When a
+ * targeted element only renders under a prop the default fixture does not
+ * set, move the test to a variant that renders it.
+ */
+function gateVariant(ctx: Ctx, out: NonNullable<Out>): string {
+  if (out.variant !== 'default') return out.variant;
+  const body = out.lines.join('\n');
+  const gates = ctx.els
+    .filter(e => e.testId && e.testId.prefix && body.includes(e.testId.dynamic ? e.testId.prefix : `"${e.testId.raw}"`))
+    .flatMap(e => withAncestors(ctx, [e]).flatMap(x => propGates(ctx, x)));
+  if (!gates.length || satisfies(ctx, 'default', gates)) return out.variant;
+  const ok = variants(ctx).find(v => satisfies(ctx, v.name, gates));
+  return ok ? ok.name : out.variant;
+}
+
+/**
  * Safety net over every rule: a test must never assert the opposite of what
  * the criterion says about a callback, and a "was not called" assertion must
  * be able to fail (the variant has to record that callback).
@@ -2443,6 +2575,8 @@ export function synthesize(analysis: ComponentAnalysis, criterion: string): Synt
     const out = fn(ctx);
     if (!out || !out.lines.length) continue;
     if (!variantExists(ctx, out.variant) && out.variant !== 'default') continue;
+    // Absence claims pick their own setup; everything else must render its target.
+    if (!ABSENCE.test(ctx.c) && name !== 'absent-when-prop') out.variant = gateVariant(ctx, out);
     if (!polarityOk(ctx, out)) continue;
     return {
       rule: name,

@@ -12,7 +12,7 @@
         "testgen_generate",
         "testgen_run"
       ],
-      "timeout": 300,
+      "timeout": 600,
       "disabled": false,
       "cwd": "${workspaceFolder}"
     }

@@ -13,7 +13,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { spawnSync } from 'child_process';
+import { spawn, spawnSync, ChildProcess } from 'child_process';
 import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -26,6 +26,53 @@ console.log = (...a: unknown[]) => console.error(...a);
 
 const ROOT = process.env.TESTGEN_ROOT ?? path.resolve(__dirname, '..');
 process.chdir(ROOT);
+
+// ---------------------------------------------------------------------------
+// Keep the harness dev server warm. Playwright reuses a server that is already
+// listening (reuseExistingServer), so after the first start a run takes
+// seconds instead of waiting for Vite to boot inside a tool-call timeout.
+// ---------------------------------------------------------------------------
+const HARNESS_URL = process.env.TESTGEN_HARNESS_URL ?? 'http://localhost:5173';
+let vite: ChildProcess | null = null;
+let warming: Promise<boolean> | null = null;
+
+async function harnessUp(): Promise<boolean> {
+  try {
+    const r = await fetch(HARNESS_URL, { signal: AbortSignal.timeout(2000) });
+    return r.ok;
+  } catch {
+    return false;
+  }
+}
+
+function warmHarness(): Promise<boolean> {
+  if (warming) return warming;
+  warming = (async () => {
+    if (await harnessUp()) return true;
+    vite = spawn('npx', ['vite'], { cwd: ROOT, stdio: ['ignore', 'ignore', 'pipe'], env: process.env });
+    vite.stderr?.on('data', d => console.error(`[vite] ${String(d).trim()}`));
+    vite.on('exit', () => {
+      vite = null;
+      warming = null;
+    });
+    for (let i = 0; i < 120; i++) {
+      if (await harnessUp()) return true;
+      await new Promise(r => setTimeout(r, 500));
+    }
+    return false;
+  })();
+  return warming;
+}
+
+const stopHarness = () => vite?.kill();
+process.on('exit', stopHarness);
+// The client closing stdin ends the session: stop the dev server we started and exit.
+process.stdin.on('end', () => process.exit(0));
+process.stdin.on('close', () => process.exit(0));
+process.on('SIGTERM', () => {
+  stopHarness();
+  process.exit(0);
+});
 
 function componentPaths(component: string, story?: string): { tsx: string; story: string; name: string } {
   const tsx = component.endsWith('.tsx') ? component : path.join('examples', `${component}.tsx`);
@@ -137,6 +184,7 @@ server.registerTool(
       const name = path.basename(component, '.tsx');
       const spec = path.join('tests', 'e2e', `${name}.spec.ts`);
       if (!fs.existsSync(spec)) throw new Error(`no spec yet: run testgen_generate for ${name} first`);
+      if (!(await warmHarness())) throw new Error(`the harness dev server did not start at ${HARNESS_URL}`);
       const out = path.join(os.tmpdir(), `testgen-run-${name}-${Date.now()}.json`);
       const res = spawnSync('npx', ['playwright', 'test', spec, '--reporter=json'], {
         cwd: ROOT,
@@ -181,6 +229,8 @@ server.registerTool(
 async function main() {
   await server.connect(new StdioServerTransport());
   console.error(`testgen-ai MCP server ready (root: ${ROOT})`);
+  // Start the harness now so the first testgen_run does not pay for it.
+  warmHarness().then(ok => console.error(ok ? `harness ready at ${HARNESS_URL}` : 'harness failed to start'));
 }
 
 main().catch(e => {

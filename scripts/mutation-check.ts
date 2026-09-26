@@ -58,7 +58,14 @@ export const MUTATIONS: Mutation[] = [
   { component: 'Rating', description: 'hover highlight not cleared on mouse leave', find: '    setHovered(null);', replace: '' },
   { component: 'Rating', description: 'empty-state text changed', find: "'Not rated'", replace: "'No rating'" },
   { component: 'Rating', description: 'onChange receives a 0-based index instead of the star value', find: 'onChange?.(star);', replace: 'onChange?.(star - 1);' },
-  { component: 'Rating', description: 'read-only is ignored on click', find: 'if (readOnly || disabled) return;', replace: 'if (disabled) return;' }
+  { component: 'Rating', description: 'read-only is ignored on click', find: 'if (readOnly || disabled) return;', replace: 'if (disabled) return;' },
+  // Alert: written by IBM Bob in held-out round 3 (bob_sessions/03)
+  { component: 'Alert', description: 'dismiss does not remove the alert', find: 'setDismissed(true);', replace: '' },
+  { component: 'Alert', description: 'onDismiss never called', find: 'onDismiss?.();', replace: '' },
+  { component: 'Alert', description: 'dismiss button shown even when not dismissible', find: '{dismissible && (', replace: '{(' },
+  { component: 'Alert', description: 'empty title element rendered when no title', find: '{title && (', replace: '{(' },
+  { component: 'Alert', description: 'severity class hard-coded to info', find: 'alert-${severity}', replace: 'alert-info' },
+  { component: 'Alert', description: 'dismiss button loses its accessible label', find: 'aria-label="Dismiss alert"', replace: '' }
 ];
 
 const root = path.resolve(__dirname, '..');
