@@ -8,8 +8,10 @@
       "line": 28,
       "before": "const atLimit = value.length >= maxLength;",
       "after": "const atLimit = value.length > maxLength;",
-      "killed": false,
-      "killedBy": []
+      "killed": true,
+      "killedBy": [
+        "When the text length reaches the maximum, the counter receives a visual indicator class that it is at the limit"
+      ]
     },
     {
       "id": 2,
@@ -26,8 +28,18 @@
       "line": 33,
       "before": "setValue(next);",
       "after": "((..._args: unknown[]) => undefined)(next);",
-      "killed": false,
-      "killedBy": []
+      "killed": true,
+      "killedBy": [
+        "The character counter displays the remaining characters out of the maximum in the format \"remaining/max\"",
+        "Typing in the textarea updates the displayed value and decreases the remaining character count",
+        "When the text length reaches the maximum, no additional characters can be entered",
+        "When the text length reaches the maximum, the counter receives a visual indicator class that it is at the limit",
+        "The Clear button is disabled when the textarea is empty",
+        "Clicking the Clear button removes all text and resets the character counter to the full maximum",
+        "After clearing, the Clear button becomes disabled again",
+        "Typing fires the onChange callback with the current value on every keystroke",
+        "Clicking Clear fires the onChange callback with an empty string"
+      ]
     },
     {
       "id": 4,
@@ -35,8 +47,10 @@
       "line": 34,
       "before": "onChange?.(next);",
       "after": "((..._args: unknown[]) => undefined)?.(next);",
-      "killed": false,
-      "killedBy": []
+      "killed": true,
+      "killedBy": [
+        "Typing fires the onChange callback with the current value on every keystroke"
+      ]
     },
     {
       "id": 5,
@@ -44,8 +58,10 @@
       "line": 34,
       "before": "onChange?.(next);",
       "after": "onChange?.(undefined as any);",
-      "killed": false,
-      "killedBy": []
+      "killed": true,
+      "killedBy": [
+        "Typing fires the onChange callback with the current value on every keystroke"
+      ]
     },
     {
       "id": 6,
@@ -62,8 +78,11 @@
       "line": 39,
       "before": "setValue('');",
       "after": "((..._args: unknown[]) => undefined)('');",
-      "killed": false,
-      "killedBy": []
+      "killed": true,
+      "killedBy": [
+        "Clicking the Clear button removes all text and resets the character counter to the full maximum",
+        "After clearing, the Clear button becomes disabled again"
+      ]
     },
     {
       "id": 8,
@@ -71,8 +90,10 @@
       "line": 40,
       "before": "onChange?.('');",
       "after": "((..._args: unknown[]) => undefined)?.('');",
-      "killed": false,
-      "killedBy": []
+      "killed": true,
+      "killedBy": [
+        "Clicking Clear fires the onChange callback with an empty string"
+      ]
     },
     {
       "id": 9,
@@ -80,11 +101,22 @@
       "line": 40,
       "before": "onChange?.('');",
       "after": "onChange?.(undefined as any);",
+      "killed": true,
+      "killedBy": [
+        "Clicking Clear fires the onChange callback with an empty string"
+      ]
+    },
+    {
+      "id": 10,
+      "op": "class dropped",
+      "line": 46,
+      "before": "className={`char-textarea${disabled ? ' char-textarea-disabled' : ''}`}",
+      "after": "className={`char-textarea`}",
       "killed": false,
       "killedBy": []
     },
     {
-      "id": 10,
+      "id": 11,
       "op": "ternary branches swapped",
       "line": 46,
       "before": "className={`char-textarea${disabled ? ' char-textarea-disabled' : ''}`}",
@@ -93,16 +125,46 @@
       "killedBy": []
     },
     {
-      "id": 11,
+      "id": 12,
       "op": "disabled never set",
       "line": 52,
       "before": "disabled={disabled}",
       "after": "disabled={false}",
+      "killed": true,
+      "killedBy": [
+        "When the disabled prop is true, the textarea cannot be edited"
+      ]
+    },
+    {
+      "id": 13,
+      "op": "handler removed",
+      "line": 53,
+      "before": "onChange={handleChange}",
+      "after": "onChange={undefined}",
+      "killed": true,
+      "killedBy": [
+        "The character counter displays the remaining characters out of the maximum in the format \"remaining/max\"",
+        "Typing in the textarea updates the displayed value and decreases the remaining character count",
+        "When the text length reaches the maximum, no additional characters can be entered",
+        "When the text length reaches the maximum, the counter receives a visual indicator class that it is at the limit",
+        "The Clear button is disabled when the textarea is empty",
+        "Clicking the Clear button removes all text and resets the character counter to the full maximum",
+        "After clearing, the Clear button becomes disabled again",
+        "Typing fires the onChange callback with the current value on every keystroke",
+        "Clicking Clear fires the onChange callback with an empty string"
+      ]
+    },
+    {
+      "id": 14,
+      "op": "class dropped",
+      "line": 56,
+      "before": "className={`char-textarea-field${atLimit ? ' char-textarea-at-limit' : ''}`}",
+      "after": "className={`char-textarea-field`}",
       "killed": false,
       "killedBy": []
     },
     {
-      "id": 12,
+      "id": 15,
       "op": "ternary branches swapped",
       "line": 56,
       "before": "className={`char-textarea-field${atLimit ? ' char-textarea-at-limit' : ''}`}",
@@ -111,7 +173,20 @@
       "killedBy": []
     },
     {
-      "id": 13,
+      "id": 16,
+      "op": "handler removed",
+      "line": 64,
+      "before": "onClick={handleClear}",
+      "after": "onClick={undefined}",
+      "killed": true,
+      "killedBy": [
+        "Clicking the Clear button removes all text and resets the character counter to the full maximum",
+        "After clearing, the Clear button becomes disabled again",
+        "Clicking Clear fires the onChange callback with an empty string"
+      ]
+    },
+    {
+      "id": 17,
       "op": "disabled condition dropped",
       "line": 65,
       "before": "disabled={disabled || value.length === 0}",
@@ -120,63 +195,115 @@
       "killedBy": []
     },
     {
-      "id": 14,
+      "id": 18,
       "op": "disabled never set",
       "line": 65,
       "before": "disabled={disabled || value.length === 0}",
       "after": "disabled={false}",
       "killed": true,
       "killedBy": [
-        "After clearing, the Clear button becomes disabled again",
-        "When the disabled prop is true, the Clear button is disabled even when there is existing text"
+        "The Clear button is disabled when the textarea is empty",
+        "After clearing, the Clear button becomes disabled again"
       ]
     },
     {
-      "id": 15,
+      "id": 19,
       "op": "disabled condition dropped",
       "line": 65,
       "before": "disabled={disabled || value.length === 0}",
       "after": "disabled={disabled}",
-      "killed": false,
-      "killedBy": []
+      "killed": true,
+      "killedBy": [
+        "The Clear button is disabled when the textarea is empty",
+        "After clearing, the Clear button becomes disabled again"
+      ]
     },
     {
-      "id": 16,
-      "op": "ternary branches swapped",
-      "line": 73,
-      "before": "className={`char-textarea-counter${atLimit ? ' char-textarea-counter-limit' : ''}`}",
-      "after": "className={`char-textarea-counter${atLimit ? '' : ' char-textarea-counter-limit'}`}",
-      "killed": false,
-      "killedBy": []
+      "id": 20,
+      "op": "rendered value dropped",
+      "line": 76,
+      "before": "{remaining}/{maxLength}",
+      "after": "{null}/{maxLength}",
+      "killed": true,
+      "killedBy": [
+        "The character counter displays the remaining characters out of the maximum in the format \"remaining/max\"",
+        "Typing in the textarea updates the displayed value and decreases the remaining character count",
+        "Clicking the Clear button removes all text and resets the character counter to the full maximum"
+      ]
     }
   ],
   "tests": [
     {
-      "title": "After clearing, the Clear button becomes disabled again",
-      "baseline": "passed",
-      "kills": 1
-    },
-    {
-      "title": "When the disabled prop is true, the textarea cannot be edited",
+      "title": "The textarea renders with the provided placeholder text when the value is empty",
       "baseline": "passed",
       "kills": 0
     },
     {
-      "title": "When the disabled prop is true, the Clear button is disabled even when there is existing text",
+      "title": "The character counter displays the remaining characters out of the maximum in the format \"remaining/max\"",
+      "baseline": "passed",
+      "kills": 3
+    },
+    {
+      "title": "Typing in the textarea updates the displayed value and decreases the remaining character count",
+      "baseline": "passed",
+      "kills": 3
+    },
+    {
+      "title": "When the text length reaches the maximum, no additional characters can be entered",
+      "baseline": "passed",
+      "kills": 2
+    },
+    {
+      "title": "When the text length reaches the maximum, the counter receives a visual indicator class that it is at the limit",
+      "baseline": "passed",
+      "kills": 3
+    },
+    {
+      "title": "The Clear button is disabled when the textarea is empty",
+      "baseline": "passed",
+      "kills": 4
+    },
+    {
+      "title": "Clicking the Clear button removes all text and resets the character counter to the full maximum",
+      "baseline": "passed",
+      "kills": 5
+    },
+    {
+      "title": "After clearing, the Clear button becomes disabled again",
+      "baseline": "passed",
+      "kills": 6
+    },
+    {
+      "title": "When the disabled prop is true, the textarea cannot be edited",
       "baseline": "passed",
       "kills": 1
     },
     {
       "title": "Typing fires the onChange callback with the current value on every keystroke",
-      "baseline": "failed",
-      "kills": 0
+      "baseline": "passed",
+      "kills": 4
+    },
+    {
+      "title": "Clicking Clear fires the onChange callback with an empty string",
+      "baseline": "passed",
+      "kills": 5
     }
   ],
   "score": {
-    "killed": 1,
-    "total": 16
+    "killed": 13,
+    "total": 20
   },
   "unproven": [
-    "When the disabled prop is true, the textarea cannot be edited"
+    "The textarea renders with the provided placeholder text when the value is empty"
+  ],
+  "suspects": [
+    {
+      "test": "When the text length reaches the maximum, the counter receives a visual indicator class that it is at the limit",
+      "mutant": 14,
+      "op": "class dropped",
+      "word": "limit",
+      "identifier": "atLimit",
+      "line": 56
+    }
   ]
 }

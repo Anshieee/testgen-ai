@@ -1,0 +1,308 @@
+{
+  "component": "DataTable",
+  "spec": "tests/e2e/DataTable.spec.ts",
+  "mutants": [
+    {
+      "id": 1,
+      "op": "state update skipped",
+      "line": 44,
+      "before": "setSelectedRows(new Set(sortedData.map((r) => r.id)));",
+      "after": "((..._args: unknown[]) => undefined)(new Set(sortedData.map((r) => r.id)));",
+      "killed": true,
+      "killedBy": [
+        "Select all checkbox selects/deselects all visible rows"
+      ]
+    },
+    {
+      "id": 2,
+      "op": "state update skipped",
+      "line": 46,
+      "before": "setSelectedRows(new Set());",
+      "after": "((..._args: unknown[]) => undefined)(new Set());",
+      "killed": true,
+      "killedBy": [
+        "Select all checkbox selects/deselects all visible rows"
+      ]
+    },
+    {
+      "id": 3,
+      "op": "state update skipped",
+      "line": 57,
+      "before": "setSelectedRows(newSelected);",
+      "after": "((..._args: unknown[]) => undefined)(newSelected);",
+      "killed": true,
+      "killedBy": [
+        "Supports multi-select with individual row checkboxes",
+        "Delete Selected button bulk deletes all selected rows",
+        "Clicking on a row selects it visually without triggering onRowClick during checkbox interaction"
+      ]
+    },
+    {
+      "id": 4,
+      "op": "callback not called",
+      "line": 62,
+      "before": "onDelete?.(id);",
+      "after": "((..._args: unknown[]) => undefined)?.(id);",
+      "killed": true,
+      "killedBy": [
+        "Delete Selected button bulk deletes all selected rows"
+      ]
+    },
+    {
+      "id": 5,
+      "op": "callback argument wrong",
+      "line": 62,
+      "before": "onDelete?.(id);",
+      "after": "onDelete?.(undefined as any);",
+      "killed": true,
+      "killedBy": [
+        "Delete Selected button bulk deletes all selected rows"
+      ]
+    },
+    {
+      "id": 6,
+      "op": "handler removed",
+      "line": 72,
+      "before": "onClick={handleDeleteSelected}",
+      "after": "onClick={undefined}",
+      "killed": true,
+      "killedBy": [
+        "Delete Selected button bulk deletes all selected rows"
+      ]
+    },
+    {
+      "id": 7,
+      "op": "disabled never set",
+      "line": 73,
+      "before": "disabled={selectedRows.size === 0}",
+      "after": "disabled={false}",
+      "killed": true,
+      "killedBy": [
+        "Delete Selected button is disabled when no rows are selected"
+      ]
+    },
+    {
+      "id": 8,
+      "op": "handler removed",
+      "line": 87,
+      "before": "onChange={handleSelectAll}",
+      "after": "onChange={undefined}",
+      "killed": true,
+      "killedBy": [
+        "Select all checkbox selects/deselects all visible rows"
+      ]
+    },
+    {
+      "id": 9,
+      "op": "comparison off by one",
+      "line": 88,
+      "before": "checked={selectedRows.size === sortedData.length && sortedData.length > 0}",
+      "after": "checked={selectedRows.size === sortedData.length && sortedData.length >= 0}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 10,
+      "op": "handler removed",
+      "line": 103,
+      "before": "onClick={() => onRowClick?.(row)}",
+      "after": "onClick={undefined}",
+      "killed": true,
+      "killedBy": [
+        "Allows clicking row to trigger onRowClick callback with row data"
+      ]
+    },
+    {
+      "id": 11,
+      "op": "callback not called",
+      "line": 103,
+      "before": "onClick={() => onRowClick?.(row)}",
+      "after": "onClick={() => ((..._args: unknown[]) => undefined)?.(row)}",
+      "killed": true,
+      "killedBy": [
+        "Allows clicking row to trigger onRowClick callback with row data"
+      ]
+    },
+    {
+      "id": 12,
+      "op": "callback argument wrong",
+      "line": 103,
+      "before": "onClick={() => onRowClick?.(row)}",
+      "after": "onClick={() => onRowClick?.(undefined as any)}",
+      "killed": true,
+      "killedBy": [
+        "Allows clicking row to trigger onRowClick callback with row data"
+      ]
+    },
+    {
+      "id": 13,
+      "op": "ternary branches swapped",
+      "line": 104,
+      "before": "className={selectedRows.has(row.id) ? 'selected' : ''}",
+      "after": "className={selectedRows.has(row.id) ? '' : 'selected'}",
+      "killed": true,
+      "killedBy": [
+        "Clicking on a row selects it visually without triggering onRowClick during checkbox interaction"
+      ]
+    },
+    {
+      "id": 14,
+      "op": "rendered value dropped",
+      "line": 115,
+      "before": "<td>{row.name}</td>",
+      "after": "<td>{null}</td>",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 15,
+      "op": "rendered value dropped",
+      "line": 116,
+      "before": "<td>{row.email}</td>",
+      "after": "<td>{null}</td>",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 16,
+      "op": "class dropped",
+      "line": 118,
+      "before": "<span data-testid={`status-${row.id}`} className={`status status-${row.status}`}>",
+      "after": "<span data-testid={`status-${row.id}`} className={`status status-`}>",
+      "killed": true,
+      "killedBy": [
+        "Status column displays status with appropriate styling"
+      ]
+    },
+    {
+      "id": 17,
+      "op": "rendered value dropped",
+      "line": 119,
+      "before": "{row.status}",
+      "after": "{null}",
+      "killed": true,
+      "killedBy": [
+        "Allows filtering by status prop (active, inactive, pending, all)"
+      ]
+    },
+    {
+      "id": 18,
+      "op": "callback not called",
+      "line": 128,
+      "before": "onDelete?.(row.id);",
+      "after": "((..._args: unknown[]) => undefined)?.(row.id);",
+      "killed": true,
+      "killedBy": [
+        "Delete button on each row triggers onDelete callback with row id"
+      ]
+    },
+    {
+      "id": 19,
+      "op": "callback argument wrong",
+      "line": 128,
+      "before": "onDelete?.(row.id);",
+      "after": "onDelete?.(undefined as any);",
+      "killed": true,
+      "killedBy": [
+        "Delete button on each row triggers onDelete callback with row id"
+      ]
+    },
+    {
+      "id": 20,
+      "op": "condition inverted",
+      "line": 140,
+      "before": "{sortedData.length === 0 && (",
+      "after": "{!(sortedData.length === 0) && (",
+      "killed": true,
+      "killedBy": [
+        "Shows \"No data available\" message when data array is empty",
+        "Handles empty data array gracefully without errors"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "title": "Renders table with data rows from props",
+      "baseline": "passed",
+      "kills": 0
+    },
+    {
+      "title": "Displays columns: select checkbox, name, email, status, created date, actions",
+      "baseline": "passed",
+      "kills": 0
+    },
+    {
+      "title": "Allows clicking row to trigger onRowClick callback with row data",
+      "baseline": "passed",
+      "kills": 3
+    },
+    {
+      "title": "Allows filtering by status prop (active, inactive, pending, all)",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Supports multi-select with individual row checkboxes",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Select all checkbox selects/deselects all visible rows",
+      "baseline": "passed",
+      "kills": 3
+    },
+    {
+      "title": "Delete button on each row triggers onDelete callback with row id",
+      "baseline": "passed",
+      "kills": 2
+    },
+    {
+      "title": "Delete Selected button bulk deletes all selected rows",
+      "baseline": "passed",
+      "kills": 4
+    },
+    {
+      "title": "Delete Selected button is disabled when no rows are selected",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Shows \"No data available\" message when data array is empty",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Handles empty data array gracefully without errors",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Clicking on a row selects it visually without triggering onRowClick during checkbox interaction",
+      "baseline": "passed",
+      "kills": 2
+    },
+    {
+      "title": "Status column displays status with appropriate styling",
+      "baseline": "passed",
+      "kills": 1
+    }
+  ],
+  "score": {
+    "killed": 17,
+    "total": 20
+  },
+  "unproven": [
+    "Renders table with data rows from props",
+    "Displays columns: select checkbox, name, email, status, created date, actions"
+  ],
+  "suspects": [
+    {
+      "test": "Displays columns: select checkbox, name, email, status, created date, actions",
+      "mutant": 14,
+      "op": "rendered value dropped",
+      "word": "name",
+      "identifier": "name",
+      "line": 115
+    }
+  ]
+}

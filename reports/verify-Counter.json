@@ -1,0 +1,303 @@
+{
+  "component": "Counter",
+  "spec": "tests/e2e/Counter.spec.ts",
+  "mutants": [
+    {
+      "id": 1,
+      "op": "number changed",
+      "line": 19,
+      "before": "initialValue = 0,",
+      "after": "initialValue = 1,",
+      "killed": true,
+      "killedBy": [
+        "Clicking the decrement button decreases the displayed value by one step"
+      ]
+    },
+    {
+      "id": 2,
+      "op": "number changed",
+      "line": 20,
+      "before": "min = 0,",
+      "after": "min = 1,",
+      "killed": true,
+      "killedBy": [
+        "The decrement button is disabled when the value reaches the minimum"
+      ]
+    },
+    {
+      "id": 3,
+      "op": "state update skipped",
+      "line": 31,
+      "before": "setCount(next);",
+      "after": "((..._args: unknown[]) => undefined)(next);",
+      "killed": true,
+      "killedBy": [
+        "Clicking the increment button increases the displayed value by one step",
+        "Clicking the decrement button decreases the displayed value by one step",
+        "The increment button is disabled when the value reaches the maximum",
+        "The decrement button is disabled when the value reaches the minimum",
+        "Clicking the Reset button returns the value to the initial value",
+        "Decrementing calls the onChange callback with the new value"
+      ]
+    },
+    {
+      "id": 4,
+      "op": "callback not called",
+      "line": 32,
+      "before": "onChange?.(next);",
+      "after": "((..._args: unknown[]) => undefined)?.(next);",
+      "killed": true,
+      "killedBy": [
+        "Incrementing calls the onChange callback with the new value",
+        "Decrementing calls the onChange callback with the new value"
+      ]
+    },
+    {
+      "id": 5,
+      "op": "callback argument wrong",
+      "line": 32,
+      "before": "onChange?.(next);",
+      "after": "onChange?.(undefined as any);",
+      "killed": true,
+      "killedBy": [
+        "Incrementing calls the onChange callback with the new value",
+        "Decrementing calls the onChange callback with the new value"
+      ]
+    },
+    {
+      "id": 6,
+      "op": "guard removed",
+      "line": 36,
+      "before": "if (disabled || count <= min) return;",
+      "after": "if (false) return;",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 7,
+      "op": "comparison off by one",
+      "line": 36,
+      "before": "if (disabled || count <= min) return;",
+      "after": "if (disabled || count < min) return;",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 8,
+      "op": "guard removed",
+      "line": 41,
+      "before": "if (disabled || count >= max) return;",
+      "after": "if (false) return;",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 9,
+      "op": "comparison off by one",
+      "line": 41,
+      "before": "if (disabled || count >= max) return;",
+      "after": "if (disabled || count > max) return;",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 10,
+      "op": "class dropped",
+      "line": 57,
+      "before": "className={`counter${disabled ? ' counter-disabled' : ''}`}",
+      "after": "className={`counter`}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 11,
+      "op": "ternary branches swapped",
+      "line": 57,
+      "before": "className={`counter${disabled ? ' counter-disabled' : ''}`}",
+      "after": "className={`counter${disabled ? '' : ' counter-disabled'}`}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 12,
+      "op": "handler removed",
+      "line": 63,
+      "before": "onClick={decrement}",
+      "after": "onClick={undefined}",
+      "killed": true,
+      "killedBy": [
+        "Clicking the decrement button decreases the displayed value by one step",
+        "The decrement button is disabled when the value reaches the minimum",
+        "Decrementing calls the onChange callback with the new value"
+      ]
+    },
+    {
+      "id": 13,
+      "op": "disabled never set",
+      "line": 64,
+      "before": "disabled={disabled || atMin}",
+      "after": "disabled={false}",
+      "killed": true,
+      "killedBy": [
+        "Clicking the decrement button decreases the displayed value by one step",
+        "The decrement button is disabled when the value reaches the minimum",
+        "Decrementing calls the onChange callback with the new value",
+        "When the counter is disabled, none of the buttons can be clicked and no value changes occur"
+      ]
+    },
+    {
+      "id": 14,
+      "op": "disabled condition dropped",
+      "line": 64,
+      "before": "disabled={disabled || atMin}",
+      "after": "disabled={atMin}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 15,
+      "op": "disabled condition dropped",
+      "line": 64,
+      "before": "disabled={disabled || atMin}",
+      "after": "disabled={disabled}",
+      "killed": true,
+      "killedBy": [
+        "Clicking the decrement button decreases the displayed value by one step",
+        "The decrement button is disabled when the value reaches the minimum",
+        "Decrementing calls the onChange callback with the new value"
+      ]
+    },
+    {
+      "id": 16,
+      "op": "class dropped",
+      "line": 65,
+      "before": "className={`counter-btn${atMin ? ' counter-btn-disabled' : ''}`}",
+      "after": "className={`counter-btn`}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 17,
+      "op": "ternary branches swapped",
+      "line": 65,
+      "before": "className={`counter-btn${atMin ? ' counter-btn-disabled' : ''}`}",
+      "after": "className={`counter-btn${atMin ? '' : ' counter-btn-disabled'}`}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 18,
+      "op": "rendered value dropped",
+      "line": 75,
+      "before": "{count}",
+      "after": "{null}",
+      "killed": true,
+      "killedBy": [
+        "The counter displays its initial value when first rendered",
+        "Clicking the increment button increases the displayed value by one step",
+        "Clicking the decrement button decreases the displayed value by one step",
+        "The increment button is disabled when the value reaches the maximum",
+        "The decrement button is disabled when the value reaches the minimum",
+        "Clicking the Reset button returns the value to the initial value",
+        "Decrementing calls the onChange callback with the new value"
+      ]
+    },
+    {
+      "id": 19,
+      "op": "handler removed",
+      "line": 82,
+      "before": "onClick={increment}",
+      "after": "onClick={undefined}",
+      "killed": true,
+      "killedBy": [
+        "Clicking the increment button increases the displayed value by one step",
+        "Clicking the decrement button decreases the displayed value by one step",
+        "The increment button is disabled when the value reaches the maximum",
+        "Clicking the Reset button returns the value to the initial value",
+        "Incrementing calls the onChange callback with the new value",
+        "Decrementing calls the onChange callback with the new value"
+      ]
+    },
+    {
+      "id": 20,
+      "op": "disabled never set",
+      "line": 83,
+      "before": "disabled={disabled || atMax}",
+      "after": "disabled={false}",
+      "killed": true,
+      "killedBy": [
+        "The increment button is disabled when the value reaches the maximum",
+        "When the counter is disabled, none of the buttons can be clicked and no value changes occur"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "title": "The counter displays its initial value when first rendered",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Clicking the increment button increases the displayed value by one step",
+      "baseline": "passed",
+      "kills": 3
+    },
+    {
+      "title": "Clicking the decrement button decreases the displayed value by one step",
+      "baseline": "passed",
+      "kills": 7
+    },
+    {
+      "title": "The increment button is disabled when the value reaches the maximum",
+      "baseline": "passed",
+      "kills": 4
+    },
+    {
+      "title": "The decrement button is disabled when the value reaches the minimum",
+      "baseline": "passed",
+      "kills": 6
+    },
+    {
+      "title": "Clicking the Reset button returns the value to the initial value",
+      "baseline": "passed",
+      "kills": 3
+    },
+    {
+      "title": "Incrementing calls the onChange callback with the new value",
+      "baseline": "passed",
+      "kills": 3
+    },
+    {
+      "title": "Decrementing calls the onChange callback with the new value",
+      "baseline": "passed",
+      "kills": 8
+    },
+    {
+      "title": "When the counter is disabled, none of the buttons can be clicked and no value changes occur",
+      "baseline": "passed",
+      "kills": 2
+    },
+    {
+      "title": "The counter never displays a value below the minimum or above the maximum",
+      "baseline": "passed",
+      "kills": 0
+    }
+  ],
+  "score": {
+    "killed": 11,
+    "total": 20
+  },
+  "unproven": [
+    "The counter never displays a value below the minimum or above the maximum"
+  ],
+  "suspects": [
+    {
+      "test": "The counter never displays a value below the minimum or above the maximum",
+      "mutant": 6,
+      "op": "guard removed",
+      "word": "minimum",
+      "identifier": "min",
+      "line": 36
+    }
+  ]
+}

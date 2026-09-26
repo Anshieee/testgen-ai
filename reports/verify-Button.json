@@ -1,0 +1,100 @@
+{
+  "component": "Button",
+  "spec": "tests/e2e/Button.spec.ts",
+  "mutants": [
+    {
+      "id": 1,
+      "op": "handler removed",
+      "line": 21,
+      "before": "onClick={onClick}",
+      "after": "onClick={undefined}",
+      "killed": true,
+      "killedBy": [
+        "Button is clickable and triggers onClick handler"
+      ]
+    },
+    {
+      "id": 2,
+      "op": "disabled never set",
+      "line": 22,
+      "before": "disabled={disabled}",
+      "after": "disabled={false}",
+      "killed": true,
+      "killedBy": [
+        "Button displays disabled state when disabled prop is true",
+        "Button prevents click handler when disabled"
+      ]
+    },
+    {
+      "id": 3,
+      "op": "class dropped",
+      "line": 23,
+      "before": "className={`button button-${variant} button-${size}`}",
+      "after": "className={`button button- button-${size}`}",
+      "killed": true,
+      "killedBy": [
+        "Button supports primary and secondary variants"
+      ]
+    },
+    {
+      "id": 4,
+      "op": "class dropped",
+      "line": 23,
+      "before": "className={`button button-${variant} button-${size}`}",
+      "after": "className={`button button-${variant} button-`}",
+      "killed": true,
+      "killedBy": [
+        "Button supports small, medium, and large sizes"
+      ]
+    },
+    {
+      "id": 5,
+      "op": "rendered value dropped",
+      "line": 25,
+      "before": "{label}",
+      "after": "{null}",
+      "killed": true,
+      "killedBy": [
+        "Button renders with provided label text"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "title": "Button renders with provided label text",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Button is clickable and triggers onClick handler",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Button displays disabled state when disabled prop is true",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Button supports primary and secondary variants",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Button supports small, medium, and large sizes",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Button prevents click handler when disabled",
+      "baseline": "passed",
+      "kills": 1
+    }
+  ],
+  "score": {
+    "killed": 5,
+    "total": 5
+  },
+  "unproven": [],
+  "suspects": []
+}

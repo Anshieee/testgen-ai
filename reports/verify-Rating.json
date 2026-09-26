@@ -1,0 +1,282 @@
+{
+  "component": "Rating",
+  "spec": "tests/e2e/Rating.spec.ts",
+  "mutants": [
+    {
+      "id": 1,
+      "op": "number changed",
+      "line": 19,
+      "before": "value: initialValue = 0,",
+      "after": "value: initialValue = 1,",
+      "killed": true,
+      "killedBy": [
+        "Displays \"Not rated\" when no value has been selected"
+      ]
+    },
+    {
+      "id": 2,
+      "op": "number changed",
+      "line": 20,
+      "before": "max = 5,",
+      "after": "max = 6,",
+      "killed": true,
+      "killedBy": [
+        "Renders the correct number of star buttons (default 5)",
+        "Displays the selected value as \"<n> / <max>\" after a star is clicked"
+      ]
+    },
+    {
+      "id": 3,
+      "op": "guard removed",
+      "line": 30,
+      "before": "if (readOnly || disabled) return;",
+      "after": "if (false) return;",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 4,
+      "op": "state update skipped",
+      "line": 31,
+      "before": "setValue(star);",
+      "after": "((..._args: unknown[]) => undefined)(star);",
+      "killed": true,
+      "killedBy": [
+        "Displays the selected value as \"<n> / <max>\" after a star is clicked"
+      ]
+    },
+    {
+      "id": 5,
+      "op": "callback not called",
+      "line": 32,
+      "before": "onChange?.(star);",
+      "after": "((..._args: unknown[]) => undefined)?.(star);",
+      "killed": true,
+      "killedBy": [
+        "Clicking a star selects that rating and calls the onChange callback with the numeric value"
+      ]
+    },
+    {
+      "id": 6,
+      "op": "callback argument wrong",
+      "line": 32,
+      "before": "onChange?.(star);",
+      "after": "onChange?.(undefined as any);",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 7,
+      "op": "guard removed",
+      "line": 36,
+      "before": "if (readOnly || disabled) return;",
+      "after": "if (false) return;",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 8,
+      "op": "state update skipped",
+      "line": 37,
+      "before": "setHovered(star);",
+      "after": "((..._args: unknown[]) => undefined)(star);",
+      "killed": true,
+      "killedBy": [
+        "Hovering over a star highlights that star and all stars before it without changing the committed value",
+        "Moving the mouse away from the stars reverts the highlight to the committed value"
+      ]
+    },
+    {
+      "id": 9,
+      "op": "state update skipped",
+      "line": 42,
+      "before": "setHovered(null);",
+      "after": "((..._args: unknown[]) => undefined)(null);",
+      "killed": true,
+      "killedBy": [
+        "Moving the mouse away from the stars reverts the highlight to the committed value"
+      ]
+    },
+    {
+      "id": 10,
+      "op": "class dropped",
+      "line": 50,
+      "before": "className={`rating${disabled ? ' rating-disabled' : ''}${readOnly ? ' rating-readonly' : ''}`}",
+      "after": "className={`rating${readOnly ? ' rating-readonly' : ''}`}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 11,
+      "op": "ternary branches swapped",
+      "line": 50,
+      "before": "className={`rating${disabled ? ' rating-disabled' : ''}${readOnly ? ' rating-readonly' : ''}`}",
+      "after": "className={`rating${disabled ? '' : ' rating-disabled'}${readOnly ? ' rating-readonly' : ''}`}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 12,
+      "op": "class dropped",
+      "line": 50,
+      "before": "className={`rating${disabled ? ' rating-disabled' : ''}${readOnly ? ' rating-readonly' : ''}`}",
+      "after": "className={`rating${disabled ? ' rating-disabled' : ''}`}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 13,
+      "op": "ternary branches swapped",
+      "line": 50,
+      "before": "className={`rating${disabled ? ' rating-disabled' : ''}${readOnly ? ' rating-readonly' : ''}`}",
+      "after": "className={`rating${disabled ? ' rating-disabled' : ''}${readOnly ? '' : ' rating-readonly'}`}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 14,
+      "op": "condition inverted",
+      "line": 54,
+      "before": "{label && (",
+      "after": "{!(label) && (",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 15,
+      "op": "rendered value dropped",
+      "line": 56,
+      "before": "{label}",
+      "after": "{null}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 16,
+      "op": "handler removed",
+      "line": 59,
+      "before": "<div data-testid=\"rating-stars\" className=\"rating-stars\" onMouseLeave={handleMouseLeave}>",
+      "after": "<div data-testid=\"rating-stars\" className=\"rating-stars\" onMouseLeave={undefined}>",
+      "killed": true,
+      "killedBy": [
+        "Moving the mouse away from the stars reverts the highlight to the committed value"
+      ]
+    },
+    {
+      "id": 17,
+      "op": "comparison off by one",
+      "line": 62,
+      "before": "const isFilled = star <= filled;",
+      "after": "const isFilled = star < filled;",
+      "killed": true,
+      "killedBy": [
+        "The clicked star and all stars before it receive the filled style (rating-star-filled class)",
+        "Hovering over a star highlights that star and all stars before it without changing the committed value"
+      ]
+    },
+    {
+      "id": 18,
+      "op": "handler removed",
+      "line": 71,
+      "before": "onClick={() => handleClick(star)}",
+      "after": "onClick={undefined}",
+      "killed": true,
+      "killedBy": [
+        "Displays the selected value as \"<n> / <max>\" after a star is clicked",
+        "Clicking a star selects that rating and calls the onChange callback with the numeric value"
+      ]
+    },
+    {
+      "id": 19,
+      "op": "disabled never set",
+      "line": 73,
+      "before": "disabled={disabled}",
+      "after": "disabled={false}",
+      "killed": true,
+      "killedBy": [
+        "A disabled Rating cannot be clicked and does not fire onChange"
+      ]
+    },
+    {
+      "id": 20,
+      "op": "comparison off by one",
+      "line": 81,
+      "before": "{value > 0 ? `${value} / ${max}` : 'Not rated'}",
+      "after": "{value >= 0 ? `${value} / ${max}` : 'Not rated'}",
+      "killed": true,
+      "killedBy": [
+        "Displays \"Not rated\" when no value has been selected"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "title": "Renders the correct number of star buttons (default 5)",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Displays \"Not rated\" when no value has been selected",
+      "baseline": "passed",
+      "kills": 2
+    },
+    {
+      "title": "Displays the selected value as \"<n> / <max>\" after a star is clicked",
+      "baseline": "passed",
+      "kills": 3
+    },
+    {
+      "title": "Clicking a star selects that rating and calls the onChange callback with the numeric value",
+      "baseline": "passed",
+      "kills": 2
+    },
+    {
+      "title": "The clicked star and all stars before it receive the filled style (rating-star-filled class)",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Stars after the selected star are rendered as unfilled",
+      "baseline": "passed",
+      "kills": 0
+    },
+    {
+      "title": "Hovering over a star highlights that star and all stars before it without changing the committed value",
+      "baseline": "passed",
+      "kills": 2
+    },
+    {
+      "title": "Moving the mouse away from the stars reverts the highlight to the committed value",
+      "baseline": "passed",
+      "kills": 3
+    },
+    {
+      "title": "A disabled Rating cannot be clicked and does not fire onChange",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "The star buttons have descriptive aria-label attributes (e.g. \"3 stars\")",
+      "baseline": "passed",
+      "kills": 0
+    }
+  ],
+  "score": {
+    "killed": 11,
+    "total": 20
+  },
+  "unproven": [
+    "Stars after the selected star are rendered as unfilled",
+    "The star buttons have descriptive aria-label attributes (e.g. \"3 stars\")"
+  ],
+  "suspects": [
+    {
+      "test": "The star buttons have descriptive aria-label attributes (e.g. \"3 stars\")",
+      "mutant": 15,
+      "op": "rendered value dropped",
+      "word": "label",
+      "identifier": "label",
+      "line": 56
+    }
+  ]
+}

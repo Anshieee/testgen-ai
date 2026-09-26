@@ -1,0 +1,230 @@
+{
+  "component": "Modal",
+  "spec": "tests/e2e/Modal.spec.ts",
+  "mutants": [
+    {
+      "id": 1,
+      "op": "guard removed",
+      "line": 24,
+      "before": "if (!isOpen) return null;",
+      "after": "if (false) return null;",
+      "killed": true,
+      "killedBy": [
+        "Modal is hidden when isOpen prop is false",
+        "Close button (×) closes modal by calling onClose callback",
+        "Clicking overlay background closes modal",
+        "Cancel button closes modal without confirming"
+      ]
+    },
+    {
+      "id": 2,
+      "op": "handler removed",
+      "line": 27,
+      "before": "<div data-testid=\"modal-overlay\" className=\"modal-overlay\" onClick={onClose}>",
+      "after": "<div data-testid=\"modal-overlay\" className=\"modal-overlay\" onClick={undefined}>",
+      "killed": true,
+      "killedBy": [
+        "Clicking overlay background closes modal"
+      ]
+    },
+    {
+      "id": 3,
+      "op": "handler removed",
+      "line": 31,
+      "before": "onClick={(e) => e.stopPropagation()}",
+      "after": "onClick={undefined}",
+      "killed": true,
+      "killedBy": [
+        "Clicking inside modal content doesn't close modal"
+      ]
+    },
+    {
+      "id": 4,
+      "op": "rendered value dropped",
+      "line": 34,
+      "before": "<h2 data-testid=\"modal-title\">{title}</h2>",
+      "after": "<h2 data-testid=\"modal-title\">{null}</h2>",
+      "killed": true,
+      "killedBy": [
+        "Displays modal title from title prop"
+      ]
+    },
+    {
+      "id": 5,
+      "op": "handler removed",
+      "line": 37,
+      "before": "onClick={onClose}",
+      "after": "onClick={undefined}",
+      "killed": true,
+      "killedBy": [
+        "Close button (×) closes modal by calling onClose callback"
+      ]
+    },
+    {
+      "id": 6,
+      "op": "rendered value dropped",
+      "line": 46,
+      "before": "{children}",
+      "after": "{null}",
+      "killed": true,
+      "killedBy": [
+        "Displays modal content from children prop"
+      ]
+    },
+    {
+      "id": 7,
+      "op": "handler removed",
+      "line": 52,
+      "before": "onClick={onClose}",
+      "after": "onClick={undefined}",
+      "killed": true,
+      "killedBy": [
+        "Cancel button closes modal without confirming"
+      ]
+    },
+    {
+      "id": 8,
+      "op": "rendered value dropped",
+      "line": 55,
+      "before": "{cancelText}",
+      "after": "{null}",
+      "killed": true,
+      "killedBy": [
+        "Cancel button text customizable via cancelText prop"
+      ]
+    },
+    {
+      "id": 9,
+      "op": "condition inverted",
+      "line": 57,
+      "before": "{onConfirm && (",
+      "after": "{!(onConfirm) && (",
+      "killed": true,
+      "killedBy": [
+        "Confirm button calls onConfirm callback when present",
+        "Confirm button text customizable via confirmText prop",
+        "Danger modal variant shows red confirm button when isDangerous is true"
+      ]
+    },
+    {
+      "id": 10,
+      "op": "handler removed",
+      "line": 60,
+      "before": "onClick={onConfirm}",
+      "after": "onClick={undefined}",
+      "killed": true,
+      "killedBy": [
+        "Confirm button calls onConfirm callback when present"
+      ]
+    },
+    {
+      "id": 11,
+      "op": "class dropped",
+      "line": 61,
+      "before": "className={`btn ${isDangerous ? 'btn-danger' : 'btn-primary'}`}",
+      "after": "className={`btn `}",
+      "killed": true,
+      "killedBy": [
+        "Danger modal variant shows red confirm button when isDangerous is true"
+      ]
+    },
+    {
+      "id": 12,
+      "op": "ternary branches swapped",
+      "line": 61,
+      "before": "className={`btn ${isDangerous ? 'btn-danger' : 'btn-primary'}`}",
+      "after": "className={`btn ${isDangerous ? 'btn-primary' : 'btn-danger'}`}",
+      "killed": true,
+      "killedBy": [
+        "Danger modal variant shows red confirm button when isDangerous is true"
+      ]
+    },
+    {
+      "id": 13,
+      "op": "rendered value dropped",
+      "line": 63,
+      "before": "{confirmText}",
+      "after": "{null}",
+      "killed": true,
+      "killedBy": [
+        "Confirm button text customizable via confirmText prop"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "title": "Modal is hidden when isOpen prop is false",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Modal is visible when isOpen prop is true",
+      "baseline": "passed",
+      "kills": 0
+    },
+    {
+      "title": "Displays modal title from title prop",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Displays modal content from children prop",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Close button (×) closes modal by calling onClose callback",
+      "baseline": "passed",
+      "kills": 2
+    },
+    {
+      "title": "Clicking overlay background closes modal",
+      "baseline": "passed",
+      "kills": 2
+    },
+    {
+      "title": "Cancel button closes modal without confirming",
+      "baseline": "passed",
+      "kills": 2
+    },
+    {
+      "title": "Confirm button calls onConfirm callback when present",
+      "baseline": "passed",
+      "kills": 2
+    },
+    {
+      "title": "Confirm button text customizable via confirmText prop",
+      "baseline": "passed",
+      "kills": 2
+    },
+    {
+      "title": "Cancel button text customizable via cancelText prop",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Danger modal variant shows red confirm button when isDangerous is true",
+      "baseline": "passed",
+      "kills": 3
+    },
+    {
+      "title": "Clicking inside modal content doesn't close modal",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Accessibility: Close button has aria-label",
+      "baseline": "passed",
+      "kills": 0
+    }
+  ],
+  "score": {
+    "killed": 13,
+    "total": 13
+  },
+  "unproven": [
+    "Modal is visible when isOpen prop is true",
+    "Accessibility: Close button has aria-label"
+  ],
+  "suspects": []
+}

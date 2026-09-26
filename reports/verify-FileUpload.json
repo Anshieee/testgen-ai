@@ -1,0 +1,363 @@
+{
+  "component": "FileUpload",
+  "spec": "tests/e2e/FileUpload.spec.ts",
+  "mutants": [
+    {
+      "id": 1,
+      "op": "comparison off by one",
+      "line": 24,
+      "before": "if (!multiple && files.length > 1) {",
+      "after": "if (!multiple && files.length >= 1) {",
+      "killed": true,
+      "killedBy": [
+        "Drop zone accepts dragged files",
+        "File input accepts files and triggers onUpload",
+        "Selected files display in a list",
+        "Each file shows name and remove button",
+        "Remove button deletes file from selection",
+        "Validates against maxSize prop",
+        "Shows error message when file too large",
+        "Error message clears when valid files selected"
+      ]
+    },
+    {
+      "id": 2,
+      "op": "state update skipped",
+      "line": 25,
+      "before": "setError('Multiple files not allowed');",
+      "after": "((..._args: unknown[]) => undefined)('Multiple files not allowed');",
+      "killed": true,
+      "killedBy": [
+        "Shows error message when multiple files not allowed",
+        "Error message clears when valid files selected"
+      ]
+    },
+    {
+      "id": 3,
+      "op": "callback not called",
+      "line": 26,
+      "before": "onError?.('Multiple files not allowed');",
+      "after": "((..._args: unknown[]) => undefined)?.('Multiple files not allowed');",
+      "killed": true,
+      "killedBy": [
+        "onError callback fires when validation fails"
+      ]
+    },
+    {
+      "id": 4,
+      "op": "callback argument wrong",
+      "line": 26,
+      "before": "onError?.('Multiple files not allowed');",
+      "after": "onError?.(undefined as any);",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 5,
+      "op": "comparison off by one",
+      "line": 32,
+      "before": "if (file.size > maxSize) {",
+      "after": "if (file.size >= maxSize) {",
+      "killed": true,
+      "killedBy": [
+        "Validates against maxSize prop"
+      ]
+    },
+    {
+      "id": 6,
+      "op": "state update skipped",
+      "line": 33,
+      "before": "setError(`File size exceeds ${maxSize} bytes`);",
+      "after": "((..._args: unknown[]) => undefined)(`File size exceeds ${maxSize} bytes`);",
+      "killed": true,
+      "killedBy": [
+        "Validates against maxSize prop",
+        "Shows error message when file too large"
+      ]
+    },
+    {
+      "id": 7,
+      "op": "callback not called",
+      "line": 34,
+      "before": "onError?.(`File size exceeds ${maxSize} bytes`);",
+      "after": "((..._args: unknown[]) => undefined)?.(`File size exceeds ${maxSize} bytes`);",
+      "killed": true,
+      "killedBy": [
+        "Validates against maxSize prop",
+        "Shows error message when file too large"
+      ]
+    },
+    {
+      "id": 8,
+      "op": "callback argument wrong",
+      "line": 34,
+      "before": "onError?.(`File size exceeds ${maxSize} bytes`);",
+      "after": "onError?.(undefined as any);",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 9,
+      "op": "state update skipped",
+      "line": 46,
+      "before": "setSelectedFiles(fileArray);",
+      "after": "((..._args: unknown[]) => undefined)(fileArray);",
+      "killed": true,
+      "killedBy": [
+        "Drop zone accepts dragged files",
+        "Selected files display in a list",
+        "Each file shows name and remove button",
+        "Remove button deletes file from selection",
+        "Multiple file support controlled by multiple prop",
+        "Validates against maxSize prop",
+        "Error message clears when valid files selected"
+      ]
+    },
+    {
+      "id": 10,
+      "op": "callback not called",
+      "line": 48,
+      "before": "onUpload(fileArray);",
+      "after": "((..._args: unknown[]) => undefined)?.(fileArray);",
+      "killed": true,
+      "killedBy": [
+        "Drop zone accepts dragged files",
+        "File input accepts files and triggers onUpload",
+        "Validates against maxSize prop"
+      ]
+    },
+    {
+      "id": 11,
+      "op": "callback argument wrong",
+      "line": 48,
+      "before": "onUpload(fileArray);",
+      "after": "onUpload(undefined as any);",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 12,
+      "op": "class dropped",
+      "line": 82,
+      "before": "className={`drop-zone ${isDragging ? 'dragging' : ''}`}",
+      "after": "className={`drop-zone `}",
+      "killed": true,
+      "killedBy": [
+        "Drop zone shows visual feedback when dragging over"
+      ]
+    },
+    {
+      "id": 13,
+      "op": "ternary branches swapped",
+      "line": 82,
+      "before": "className={`drop-zone ${isDragging ? 'dragging' : ''}`}",
+      "after": "className={`drop-zone ${isDragging ? '' : 'dragging'}`}",
+      "killed": true,
+      "killedBy": [
+        "Drop zone shows visual feedback when dragging over"
+      ]
+    },
+    {
+      "id": 14,
+      "op": "handler removed",
+      "line": 83,
+      "before": "onDragOver={handleDragOver}",
+      "after": "onDragOver={undefined}",
+      "killed": true,
+      "killedBy": [
+        "Drop zone shows visual feedback when dragging over"
+      ]
+    },
+    {
+      "id": 15,
+      "op": "handler removed",
+      "line": 84,
+      "before": "onDragLeave={handleDragLeave}",
+      "after": "onDragLeave={undefined}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 16,
+      "op": "condition inverted",
+      "line": 103,
+      "before": "{error && (",
+      "after": "{!(error) && (",
+      "killed": true,
+      "killedBy": [
+        "Validates against maxSize prop",
+        "Shows error message when file too large",
+        "Shows error message when multiple files not allowed",
+        "Error message clears when valid files selected",
+        "Handles empty file selection gracefully"
+      ]
+    },
+    {
+      "id": 17,
+      "op": "rendered value dropped",
+      "line": 105,
+      "before": "{error}",
+      "after": "{null}",
+      "killed": true,
+      "killedBy": [
+        "Validates against maxSize prop",
+        "Shows error message when file too large",
+        "Shows error message when multiple files not allowed",
+        "Error message clears when valid files selected"
+      ]
+    },
+    {
+      "id": 18,
+      "op": "condition inverted",
+      "line": 109,
+      "before": "{selectedFiles.length > 0 && (",
+      "after": "{!(selectedFiles.length > 0) && (",
+      "killed": true,
+      "killedBy": [
+        "Drop zone accepts dragged files",
+        "Selected files display in a list",
+        "Each file shows name and remove button",
+        "Remove button deletes file from selection",
+        "Multiple file support controlled by multiple prop",
+        "Validates against maxSize prop",
+        "Error message clears when valid files selected",
+        "Handles empty file selection gracefully"
+      ]
+    },
+    {
+      "id": 19,
+      "op": "comparison off by one",
+      "line": 109,
+      "before": "{selectedFiles.length > 0 && (",
+      "after": "{selectedFiles.length >= 0 && (",
+      "killed": true,
+      "killedBy": [
+        "Handles empty file selection gracefully"
+      ]
+    },
+    {
+      "id": 20,
+      "op": "rendered value dropped",
+      "line": 114,
+      "before": "<span>{file.name}</span>",
+      "after": "<span>{null}</span>",
+      "killed": true,
+      "killedBy": [
+        "Drop zone accepts dragged files",
+        "Selected files display in a list",
+        "Each file shows name and remove button"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "title": "Drop zone accepts dragged files",
+      "baseline": "passed",
+      "kills": 5
+    },
+    {
+      "title": "Drop zone shows visual feedback when dragging over",
+      "baseline": "passed",
+      "kills": 3
+    },
+    {
+      "title": "Clicking drop zone opens file picker",
+      "baseline": "passed",
+      "kills": 0
+    },
+    {
+      "title": "File input accepts files and triggers onUpload",
+      "baseline": "passed",
+      "kills": 2
+    },
+    {
+      "title": "Selected files display in a list",
+      "baseline": "passed",
+      "kills": 4
+    },
+    {
+      "title": "Each file shows name and remove button",
+      "baseline": "passed",
+      "kills": 4
+    },
+    {
+      "title": "Remove button deletes file from selection",
+      "baseline": "passed",
+      "kills": 3
+    },
+    {
+      "title": "Multiple file support controlled by multiple prop",
+      "baseline": "passed",
+      "kills": 2
+    },
+    {
+      "title": "Validates against maxSize prop",
+      "baseline": "passed",
+      "kills": 9
+    },
+    {
+      "title": "Shows error message when file too large",
+      "baseline": "passed",
+      "kills": 5
+    },
+    {
+      "title": "Shows error message when multiple files not allowed",
+      "baseline": "passed",
+      "kills": 3
+    },
+    {
+      "title": "onError callback fires when validation fails",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Accept attribute filters file types",
+      "baseline": "passed",
+      "kills": 0
+    },
+    {
+      "title": "Error message clears when valid files selected",
+      "baseline": "passed",
+      "kills": 6
+    },
+    {
+      "title": "Handles empty file selection gracefully",
+      "baseline": "passed",
+      "kills": 3
+    }
+  ],
+  "score": {
+    "killed": 16,
+    "total": 20
+  },
+  "unproven": [
+    "Clicking drop zone opens file picker",
+    "Accept attribute filters file types"
+  ],
+  "suspects": [
+    {
+      "test": "Multiple file support controlled by multiple prop",
+      "mutant": 4,
+      "op": "callback argument wrong",
+      "word": "multiple",
+      "identifier": "Multiple",
+      "line": 26
+    },
+    {
+      "test": "Validates against maxSize prop",
+      "mutant": 8,
+      "op": "callback argument wrong",
+      "word": "size",
+      "identifier": "size",
+      "line": 34
+    },
+    {
+      "test": "Shows error message when multiple files not allowed",
+      "mutant": 4,
+      "op": "callback argument wrong",
+      "word": "multiple",
+      "identifier": "Multiple",
+      "line": 26
+    }
+  ]
+}

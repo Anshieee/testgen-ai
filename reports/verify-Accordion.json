@@ -1,0 +1,220 @@
+{
+  "component": "Accordion",
+  "spec": "tests/e2e/Accordion.spec.ts",
+  "mutants": [
+    {
+      "id": 1,
+      "op": "state update skipped",
+      "line": 34,
+      "before": "setExpandedItems(newExpanded);",
+      "after": "((..._args: unknown[]) => undefined)(newExpanded);",
+      "killed": true,
+      "killedBy": [
+        "Shows content when item is expanded",
+        "Hides content when item is collapsed",
+        "Clicking button toggles item expanded state",
+        "Single item mode: expanding one item collapses others",
+        "Multiple item mode (allowMultiple=true): multiple items can be expanded",
+        "Supports keyboard navigation (Enter/Space to toggle)",
+        "Uses aria-expanded attribute for accessibility",
+        "Uses aria-controls for semantic associations"
+      ]
+    },
+    {
+      "id": 2,
+      "op": "callback not called",
+      "line": 35,
+      "before": "onItemToggle?.(id);",
+      "after": "((..._args: unknown[]) => undefined)?.(id);",
+      "killed": true,
+      "killedBy": [
+        "Calls onItemToggle callback when item is toggled"
+      ]
+    },
+    {
+      "id": 3,
+      "op": "callback argument wrong",
+      "line": 35,
+      "before": "onItemToggle?.(id);",
+      "after": "onItemToggle?.(undefined as any);",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 4,
+      "op": "handler removed",
+      "line": 45,
+      "before": "onClick={() => handleToggle(item.id)}",
+      "after": "onClick={undefined}",
+      "killed": true,
+      "killedBy": [
+        "Shows content when item is expanded",
+        "Hides content when item is collapsed",
+        "Clicking button toggles item expanded state",
+        "Single item mode: expanding one item collapses others",
+        "Multiple item mode (allowMultiple=true): multiple items can be expanded",
+        "Calls onItemToggle callback when item is toggled",
+        "Supports keyboard navigation (Enter/Space to toggle)",
+        "Uses aria-expanded attribute for accessibility",
+        "Uses aria-controls for semantic associations"
+      ]
+    },
+    {
+      "id": 5,
+      "op": "rendered value dropped",
+      "line": 49,
+      "before": "<span className=\"accordion-title\">{item.title}</span>",
+      "after": "<span className=\"accordion-title\">{null}</span>",
+      "killed": true,
+      "killedBy": [
+        "Displays each item with a title and toggle button",
+        "Button text displays item title clearly"
+      ]
+    },
+    {
+      "id": 6,
+      "op": "class dropped",
+      "line": 51,
+      "before": "className={`accordion-icon ${expandedItems.has(item.id) ? 'expanded' : ''}`}",
+      "after": "className={`accordion-icon `}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 7,
+      "op": "ternary branches swapped",
+      "line": 51,
+      "before": "className={`accordion-icon ${expandedItems.has(item.id) ? 'expanded' : ''}`}",
+      "after": "className={`accordion-icon ${expandedItems.has(item.id) ? '' : 'expanded'}`}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 8,
+      "op": "condition inverted",
+      "line": 58,
+      "before": "{expandedItems.has(item.id) && (",
+      "after": "{!(expandedItems.has(item.id)) && (",
+      "killed": true,
+      "killedBy": [
+        "Shows content when item is expanded",
+        "Hides content when item is collapsed",
+        "Clicking button toggles item expanded state",
+        "Single item mode: expanding one item collapses others",
+        "Multiple item mode (allowMultiple=true): multiple items can be expanded",
+        "Supports keyboard navigation (Enter/Space to toggle)",
+        "Uses aria-controls for semantic associations",
+        "Returns to collapsed state by default",
+        "All content is hidden when not expanded"
+      ]
+    },
+    {
+      "id": 9,
+      "op": "rendered value dropped",
+      "line": 64,
+      "before": "<div className=\"accordion-content\">{item.content}</div>",
+      "after": "<div className=\"accordion-content\">{null}</div>",
+      "killed": true,
+      "killedBy": [
+        "Shows content when item is expanded",
+        "Hides content when item is collapsed",
+        "Clicking button toggles item expanded state",
+        "Single item mode: expanding one item collapses others",
+        "Supports keyboard navigation (Enter/Space to toggle)",
+        "Uses aria-controls for semantic associations"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "title": "Renders accordion with multiple items from props",
+      "baseline": "passed",
+      "kills": 0
+    },
+    {
+      "title": "Displays each item with a title and toggle button",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Shows content when item is expanded",
+      "baseline": "passed",
+      "kills": 4
+    },
+    {
+      "title": "Hides content when item is collapsed",
+      "baseline": "passed",
+      "kills": 4
+    },
+    {
+      "title": "Clicking button toggles item expanded state",
+      "baseline": "passed",
+      "kills": 4
+    },
+    {
+      "title": "Single item mode: expanding one item collapses others",
+      "baseline": "passed",
+      "kills": 4
+    },
+    {
+      "title": "Multiple item mode (allowMultiple=true): multiple items can be expanded",
+      "baseline": "passed",
+      "kills": 3
+    },
+    {
+      "title": "Calls onItemToggle callback when item is toggled",
+      "baseline": "passed",
+      "kills": 2
+    },
+    {
+      "title": "Supports keyboard navigation (Enter/Space to toggle)",
+      "baseline": "passed",
+      "kills": 4
+    },
+    {
+      "title": "Assigns unique data-testid to each item",
+      "baseline": "passed",
+      "kills": 0
+    },
+    {
+      "title": "Uses aria-expanded attribute for accessibility",
+      "baseline": "passed",
+      "kills": 2
+    },
+    {
+      "title": "Uses aria-controls for semantic associations",
+      "baseline": "passed",
+      "kills": 4
+    },
+    {
+      "title": "Returns to collapsed state by default",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Handles empty items array gracefully",
+      "baseline": "passed",
+      "kills": 0
+    },
+    {
+      "title": "All content is hidden when not expanded",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Button text displays item title clearly",
+      "baseline": "passed",
+      "kills": 1
+    }
+  ],
+  "score": {
+    "killed": 6,
+    "total": 9
+  },
+  "unproven": [
+    "Renders accordion with multiple items from props",
+    "Assigns unique data-testid to each item",
+    "Handles empty items array gracefully"
+  ],
+  "suspects": []
+}

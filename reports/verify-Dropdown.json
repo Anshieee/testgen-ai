@@ -1,0 +1,355 @@
+{
+  "component": "Dropdown",
+  "spec": "tests/e2e/Dropdown.spec.ts",
+  "mutants": [
+    {
+      "id": 1,
+      "op": "state update skipped",
+      "line": 36,
+      "before": "setIsOpen(false);",
+      "after": "((..._args: unknown[]) => undefined)(false);",
+      "killed": true,
+      "killedBy": [
+        "Closes menu when clicking outside dropdown"
+      ]
+    },
+    {
+      "id": 2,
+      "op": "callback not called",
+      "line": 45,
+      "before": "onSelect?.(option);",
+      "after": "((..._args: unknown[]) => undefined)?.(option);",
+      "killed": true,
+      "killedBy": [
+        "Clicking option selects it and closes menu",
+        "Calls onSelect callback with selected option",
+        "Closes menu when option is selected"
+      ]
+    },
+    {
+      "id": 3,
+      "op": "callback argument wrong",
+      "line": 45,
+      "before": "onSelect?.(option);",
+      "after": "onSelect?.(undefined as any);",
+      "killed": true,
+      "killedBy": [
+        "Clicking option selects it and closes menu",
+        "Calls onSelect callback with selected option",
+        "Closes menu when option is selected"
+      ]
+    },
+    {
+      "id": 4,
+      "op": "state update skipped",
+      "line": 46,
+      "before": "setIsOpen(false);",
+      "after": "((..._args: unknown[]) => undefined)(false);",
+      "killed": true,
+      "killedBy": [
+        "Clicking option selects it and closes menu",
+        "Closes menu when option is selected"
+      ]
+    },
+    {
+      "id": 5,
+      "op": "state update skipped",
+      "line": 47,
+      "before": "setSearchTerm('');",
+      "after": "((..._args: unknown[]) => undefined)('');",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 6,
+      "op": "handler removed",
+      "line": 55,
+      "before": "onClick={() => !disabled && setIsOpen(!isOpen)}",
+      "after": "onClick={undefined}",
+      "killed": true,
+      "killedBy": [
+        "Clicking button opens dropdown menu",
+        "Menu displays all available options from props",
+        "Clicking option selects it and closes menu",
+        "Selected option is highlighted visually",
+        "Search input filters options by label",
+        "Shows \"No options found\" when no matches",
+        "Calls onSelect callback with selected option",
+        "Closes menu when clicking outside dropdown",
+        "Closes menu when option is selected",
+        "Supports aria-expanded and aria-haspopup for accessibility",
+        "Each option has unique data-testid",
+        "Search input updates filter in real-time",
+        "Empty options array handled gracefully"
+      ]
+    },
+    {
+      "id": 7,
+      "op": "state update skipped",
+      "line": 55,
+      "before": "onClick={() => !disabled && setIsOpen(!isOpen)}",
+      "after": "onClick={() => !disabled && ((..._args: unknown[]) => undefined)(!isOpen)}",
+      "killed": true,
+      "killedBy": [
+        "Clicking button opens dropdown menu",
+        "Menu displays all available options from props",
+        "Clicking option selects it and closes menu",
+        "Selected option is highlighted visually",
+        "Search input filters options by label",
+        "Shows \"No options found\" when no matches",
+        "Calls onSelect callback with selected option",
+        "Closes menu when clicking outside dropdown",
+        "Closes menu when option is selected",
+        "Supports aria-expanded and aria-haspopup for accessibility",
+        "Each option has unique data-testid",
+        "Search input updates filter in real-time",
+        "Empty options array handled gracefully"
+      ]
+    },
+    {
+      "id": 8,
+      "op": "toggle does not invert",
+      "line": 55,
+      "before": "onClick={() => !disabled && setIsOpen(!isOpen)}",
+      "after": "onClick={() => !disabled && setIsOpen(isOpen)}",
+      "killed": true,
+      "killedBy": [
+        "Clicking button opens dropdown menu",
+        "Menu displays all available options from props",
+        "Clicking option selects it and closes menu",
+        "Selected option is highlighted visually",
+        "Search input filters options by label",
+        "Shows \"No options found\" when no matches",
+        "Calls onSelect callback with selected option",
+        "Closes menu when clicking outside dropdown",
+        "Closes menu when option is selected",
+        "Supports aria-expanded and aria-haspopup for accessibility",
+        "Each option has unique data-testid",
+        "Search input updates filter in real-time",
+        "Empty options array handled gracefully"
+      ]
+    },
+    {
+      "id": 9,
+      "op": "disabled never set",
+      "line": 56,
+      "before": "disabled={disabled}",
+      "after": "disabled={false}",
+      "killed": true,
+      "killedBy": [
+        "Handles disabled state (button disabled, menu closed)"
+      ]
+    },
+    {
+      "id": 10,
+      "op": "class dropped",
+      "line": 63,
+      "before": "<span className={`dropdown-icon ${isOpen ? 'open' : ''}`}>▼</span>",
+      "after": "<span className={`dropdown-icon `}>▼</span>",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 11,
+      "op": "ternary branches swapped",
+      "line": 63,
+      "before": "<span className={`dropdown-icon ${isOpen ? 'open' : ''}`}>▼</span>",
+      "after": "<span className={`dropdown-icon ${isOpen ? '' : 'open'}`}>▼</span>",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 12,
+      "op": "condition inverted",
+      "line": 66,
+      "before": "{isOpen && !disabled && (",
+      "after": "{!(isOpen && !disabled) && (",
+      "killed": true,
+      "killedBy": [
+        "Clicking button opens dropdown menu",
+        "Menu displays all available options from props",
+        "Clicking option selects it and closes menu",
+        "Selected option is highlighted visually",
+        "Search input filters options by label",
+        "Shows \"No options found\" when no matches",
+        "Handles disabled state (button disabled, menu closed)",
+        "Calls onSelect callback with selected option",
+        "Closes menu when clicking outside dropdown",
+        "Closes menu when option is selected",
+        "Each option has unique data-testid",
+        "Search input updates filter in real-time",
+        "Empty options array handled gracefully"
+      ]
+    },
+    {
+      "id": 13,
+      "op": "handler removed",
+      "line": 74,
+      "before": "onChange={(e) => setSearchTerm(e.target.value)}",
+      "after": "onChange={undefined}",
+      "killed": true,
+      "killedBy": [
+        "Search input filters options by label",
+        "Shows \"No options found\" when no matches",
+        "Search input updates filter in real-time"
+      ]
+    },
+    {
+      "id": 14,
+      "op": "state update skipped",
+      "line": 74,
+      "before": "onChange={(e) => setSearchTerm(e.target.value)}",
+      "after": "onChange={(e) => ((..._args: unknown[]) => undefined)(e.target.value)}",
+      "killed": true,
+      "killedBy": [
+        "Search input filters options by label",
+        "Shows \"No options found\" when no matches",
+        "Search input updates filter in real-time"
+      ]
+    },
+    {
+      "id": 15,
+      "op": "class dropped",
+      "line": 86,
+      "before": "className={`dropdown-option ${selectedId === option.id ? 'selected' : ''}`}",
+      "after": "className={`dropdown-option `}",
+      "killed": true,
+      "killedBy": [
+        "Selected option is highlighted visually"
+      ]
+    },
+    {
+      "id": 16,
+      "op": "ternary branches swapped",
+      "line": 86,
+      "before": "className={`dropdown-option ${selectedId === option.id ? 'selected' : ''}`}",
+      "after": "className={`dropdown-option ${selectedId === option.id ? '' : 'selected'}`}",
+      "killed": true,
+      "killedBy": [
+        "Selected option is highlighted visually"
+      ]
+    },
+    {
+      "id": 17,
+      "op": "handler removed",
+      "line": 87,
+      "before": "onClick={() => handleSelect(option)}",
+      "after": "onClick={undefined}",
+      "killed": true,
+      "killedBy": [
+        "Clicking option selects it and closes menu",
+        "Calls onSelect callback with selected option",
+        "Closes menu when option is selected"
+      ]
+    },
+    {
+      "id": 18,
+      "op": "rendered value dropped",
+      "line": 91,
+      "before": "{option.label}",
+      "after": "{null}",
+      "killed": false,
+      "killedBy": []
+    }
+  ],
+  "tests": [
+    {
+      "title": "Renders dropdown button with selected value or placeholder",
+      "baseline": "passed",
+      "kills": 0
+    },
+    {
+      "title": "Clicking button opens dropdown menu",
+      "baseline": "passed",
+      "kills": 4
+    },
+    {
+      "title": "Menu displays all available options from props",
+      "baseline": "passed",
+      "kills": 4
+    },
+    {
+      "title": "Clicking option selects it and closes menu",
+      "baseline": "passed",
+      "kills": 8
+    },
+    {
+      "title": "Selected option is highlighted visually",
+      "baseline": "passed",
+      "kills": 6
+    },
+    {
+      "title": "Search input filters options by label",
+      "baseline": "passed",
+      "kills": 6
+    },
+    {
+      "title": "Shows \"No options found\" when no matches",
+      "baseline": "passed",
+      "kills": 6
+    },
+    {
+      "title": "Handles disabled state (button disabled, menu closed)",
+      "baseline": "passed",
+      "kills": 2
+    },
+    {
+      "title": "Calls onSelect callback with selected option",
+      "baseline": "passed",
+      "kills": 7
+    },
+    {
+      "title": "Closes menu when clicking outside dropdown",
+      "baseline": "passed",
+      "kills": 5
+    },
+    {
+      "title": "Closes menu when option is selected",
+      "baseline": "passed",
+      "kills": 8
+    },
+    {
+      "title": "Displays selected option value in button",
+      "baseline": "passed",
+      "kills": 0
+    },
+    {
+      "title": "Supports aria-expanded and aria-haspopup for accessibility",
+      "baseline": "passed",
+      "kills": 3
+    },
+    {
+      "title": "Each option has unique data-testid",
+      "baseline": "passed",
+      "kills": 4
+    },
+    {
+      "title": "Search input updates filter in real-time",
+      "baseline": "passed",
+      "kills": 6
+    },
+    {
+      "title": "Empty options array handled gracefully",
+      "baseline": "passed",
+      "kills": 4
+    }
+  ],
+  "score": {
+    "killed": 14,
+    "total": 18
+  },
+  "unproven": [
+    "Renders dropdown button with selected value or placeholder",
+    "Displays selected option value in button"
+  ],
+  "suspects": [
+    {
+      "test": "Search input filters options by label",
+      "mutant": 18,
+      "op": "rendered value dropped",
+      "word": "label",
+      "identifier": "label",
+      "line": 91
+    }
+  ]
+}

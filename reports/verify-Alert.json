@@ -1,0 +1,182 @@
+{
+  "component": "Alert",
+  "spec": "tests/e2e/Alert.spec.ts",
+  "mutants": [
+    {
+      "id": 1,
+      "op": "state update skipped",
+      "line": 23,
+      "before": "setDismissed(true);",
+      "after": "((..._args: unknown[]) => undefined)(true);",
+      "killed": true,
+      "killedBy": [
+        "Clicking the dismiss button removes the alert from the page",
+        "After dismissal the alert is no longer visible"
+      ]
+    },
+    {
+      "id": 2,
+      "op": "callback not called",
+      "line": 24,
+      "before": "onDismiss?.();",
+      "after": "((..._args: unknown[]) => undefined)?.();",
+      "killed": true,
+      "killedBy": [
+        "Clicking the dismiss button calls the onDismiss callback"
+      ]
+    },
+    {
+      "id": 3,
+      "op": "guard removed",
+      "line": 27,
+      "before": "if (dismissed) return null;",
+      "after": "if (false) return null;",
+      "killed": true,
+      "killedBy": [
+        "Clicking the dismiss button removes the alert from the page",
+        "After dismissal the alert is no longer visible"
+      ]
+    },
+    {
+      "id": 4,
+      "op": "class dropped",
+      "line": 33,
+      "before": "className={`alert alert-${severity}`}",
+      "after": "className={`alert alert-`}",
+      "killed": true,
+      "killedBy": [
+        "The alert reflects the correct severity: info, success, warning, and error variants are all supported"
+      ]
+    },
+    {
+      "id": 5,
+      "op": "condition inverted",
+      "line": 36,
+      "before": "{title && (",
+      "after": "{!(title) && (",
+      "killed": true,
+      "killedBy": [
+        "When a title is provided, the title appears above the message",
+        "When no title is provided, the title area is not rendered"
+      ]
+    },
+    {
+      "id": 6,
+      "op": "rendered value dropped",
+      "line": 38,
+      "before": "{title}",
+      "after": "{null}",
+      "killed": true,
+      "killedBy": [
+        "When a title is provided, the title appears above the message",
+        "When no title is provided, the title area is not rendered"
+      ]
+    },
+    {
+      "id": 7,
+      "op": "rendered value dropped",
+      "line": 42,
+      "before": "{message}",
+      "after": "{null}",
+      "killed": true,
+      "killedBy": [
+        "The alert displays the message text passed to it",
+        "When a title is provided, the title appears above the message"
+      ]
+    },
+    {
+      "id": 8,
+      "op": "condition inverted",
+      "line": 44,
+      "before": "{dismissible && (",
+      "after": "{!(dismissible) && (",
+      "killed": true,
+      "killedBy": [
+        "A dismissible alert shows a dismiss button",
+        "A non-dismissible alert does not show a dismiss button",
+        "Clicking the dismiss button removes the alert from the page",
+        "Clicking the dismiss button calls the onDismiss callback",
+        "After dismissal the alert is no longer visible",
+        "The dismiss button has an accessible label so screen-reader users know its purpose"
+      ]
+    },
+    {
+      "id": 9,
+      "op": "handler removed",
+      "line": 49,
+      "before": "onClick={handleDismiss}",
+      "after": "onClick={undefined}",
+      "killed": true,
+      "killedBy": [
+        "Clicking the dismiss button removes the alert from the page",
+        "Clicking the dismiss button calls the onDismiss callback",
+        "After dismissal the alert is no longer visible"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "title": "The alert displays the message text passed to it",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "When a title is provided, the title appears above the message",
+      "baseline": "passed",
+      "kills": 3
+    },
+    {
+      "title": "When no title is provided, the title area is not rendered",
+      "baseline": "passed",
+      "kills": 2
+    },
+    {
+      "title": "The alert reflects the correct severity: info, success, warning, and error variants are all supported",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "A dismissible alert shows a dismiss button",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "A non-dismissible alert does not show a dismiss button",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Clicking the dismiss button removes the alert from the page",
+      "baseline": "passed",
+      "kills": 4
+    },
+    {
+      "title": "Clicking the dismiss button calls the onDismiss callback",
+      "baseline": "passed",
+      "kills": 3
+    },
+    {
+      "title": "After dismissal the alert is no longer visible",
+      "baseline": "passed",
+      "kills": 4
+    },
+    {
+      "title": "The dismiss button has an accessible label so screen-reader users know its purpose",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "The alert container has the ARIA role \"alert\" so assistive technology announces it automatically",
+      "baseline": "passed",
+      "kills": 0
+    }
+  ],
+  "score": {
+    "killed": 9,
+    "total": 9
+  },
+  "unproven": [
+    "The alert container has the ARIA role \"alert\" so assistive technology announces it automatically"
+  ],
+  "suspects": []
+}

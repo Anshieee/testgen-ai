@@ -1,0 +1,279 @@
+{
+  "component": "Pagination",
+  "spec": "tests/e2e/Pagination.spec.ts",
+  "mutants": [
+    {
+      "id": 1,
+      "op": "number changed",
+      "line": 14,
+      "before": "pageSize = 10,",
+      "after": "pageSize = 11,",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 2,
+      "op": "comparison off by one",
+      "line": 16,
+      "before": "const canPrevious = currentPage > 1;",
+      "after": "const canPrevious = currentPage >= 1;",
+      "killed": true,
+      "killedBy": [
+        "Previous button is disabled when on first page"
+      ]
+    },
+    {
+      "id": 3,
+      "op": "comparison off by one",
+      "line": 17,
+      "before": "const canNext = currentPage < totalPages;",
+      "after": "const canNext = currentPage <= totalPages;",
+      "killed": true,
+      "killedBy": [
+        "Next button is disabled when on last page"
+      ]
+    },
+    {
+      "id": 4,
+      "op": "callback not called",
+      "line": 21,
+      "before": "onPageChange(currentPage - 1);",
+      "after": "((..._args: unknown[]) => undefined)?.(currentPage - 1);",
+      "killed": true,
+      "killedBy": [
+        "Previous button navigates to previous page when enabled"
+      ]
+    },
+    {
+      "id": 5,
+      "op": "callback argument wrong",
+      "line": 21,
+      "before": "onPageChange(currentPage - 1);",
+      "after": "onPageChange(undefined as any);",
+      "killed": true,
+      "killedBy": [
+        "Previous button navigates to previous page when enabled"
+      ]
+    },
+    {
+      "id": 6,
+      "op": "callback not called",
+      "line": 27,
+      "before": "onPageChange(currentPage + 1);",
+      "after": "((..._args: unknown[]) => undefined)?.(currentPage + 1);",
+      "killed": true,
+      "killedBy": [
+        "Next button navigates to next page when enabled"
+      ]
+    },
+    {
+      "id": 7,
+      "op": "callback argument wrong",
+      "line": 27,
+      "before": "onPageChange(currentPage + 1);",
+      "after": "onPageChange(undefined as any);",
+      "killed": true,
+      "killedBy": [
+        "Next button navigates to next page when enabled"
+      ]
+    },
+    {
+      "id": 8,
+      "op": "number changed",
+      "line": 32,
+      "before": "const maxVisible = 5;",
+      "after": "const maxVisible = 6;",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 9,
+      "op": "handler removed",
+      "line": 44,
+      "before": "onClick={handlePrevious}",
+      "after": "onClick={undefined}",
+      "killed": true,
+      "killedBy": [
+        "Previous button navigates to previous page when enabled"
+      ]
+    },
+    {
+      "id": 10,
+      "op": "disabled never set",
+      "line": 45,
+      "before": "disabled={!canPrevious}",
+      "after": "disabled={false}",
+      "killed": true,
+      "killedBy": [
+        "Previous button is disabled when on first page"
+      ]
+    },
+    {
+      "id": 11,
+      "op": "condition inverted",
+      "line": 53,
+      "before": "{startPage > 1 && (",
+      "after": "{!(startPage > 1) && (",
+      "killed": true,
+      "killedBy": [
+        "Clicking page number navigates to that page"
+      ]
+    },
+    {
+      "id": 12,
+      "op": "handler removed",
+      "line": 57,
+      "before": "onClick={() => onPageChange(1)}",
+      "after": "onClick={undefined}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 13,
+      "op": "callback not called",
+      "line": 57,
+      "before": "onClick={() => onPageChange(1)}",
+      "after": "onClick={() => ((..._args: unknown[]) => undefined)?.(1)}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 14,
+      "op": "ternary branches swapped",
+      "line": 58,
+      "before": "className={currentPage === 1 ? 'active' : ''}",
+      "after": "className={currentPage === 1 ? '' : 'active'}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 15,
+      "op": "condition inverted",
+      "line": 62,
+      "before": "{startPage > 2 && <span className=\"ellipsis\">...</span>}",
+      "after": "{!(startPage > 2) && <span className=\"ellipsis\">...</span>}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 16,
+      "op": "class dropped",
+      "line": 71,
+      "before": "className={`page-number ${currentPage === page ? 'active' : ''}`}",
+      "after": "className={`page-number `}",
+      "killed": true,
+      "killedBy": [
+        "Current page button is highlighted/active"
+      ]
+    },
+    {
+      "id": 17,
+      "op": "ternary branches swapped",
+      "line": 71,
+      "before": "className={`page-number ${currentPage === page ? 'active' : ''}`}",
+      "after": "className={`page-number ${currentPage === page ? '' : 'active'}`}",
+      "killed": true,
+      "killedBy": [
+        "Current page button is highlighted/active"
+      ]
+    },
+    {
+      "id": 18,
+      "op": "rendered value dropped",
+      "line": 74,
+      "before": "{page}",
+      "after": "{null}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 19,
+      "op": "rendered value dropped",
+      "line": 86,
+      "before": "{totalPages}",
+      "after": "{null}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 20,
+      "op": "disabled never set",
+      "line": 95,
+      "before": "disabled={!canNext}",
+      "after": "disabled={false}",
+      "killed": true,
+      "killedBy": [
+        "Next button is disabled when on last page"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "title": "Displays current page and total pages",
+      "baseline": "passed",
+      "kills": 0
+    },
+    {
+      "title": "Previous button is disabled when on first page",
+      "baseline": "passed",
+      "kills": 2
+    },
+    {
+      "title": "Next button is disabled when on last page",
+      "baseline": "passed",
+      "kills": 2
+    },
+    {
+      "title": "Previous button navigates to previous page when enabled",
+      "baseline": "passed",
+      "kills": 3
+    },
+    {
+      "title": "Next button navigates to next page when enabled",
+      "baseline": "passed",
+      "kills": 2
+    },
+    {
+      "title": "Shows page number buttons for navigation",
+      "baseline": "passed",
+      "kills": 0
+    },
+    {
+      "title": "Current page button is highlighted/active",
+      "baseline": "passed",
+      "kills": 2
+    },
+    {
+      "title": "Clicking page number navigates to that page",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Displays \"Page X of Y\" text",
+      "baseline": "passed",
+      "kills": 0
+    },
+    {
+      "title": "Accessible: Previous/Next buttons have aria-labels",
+      "baseline": "passed",
+      "kills": 0
+    },
+    {
+      "title": "Accessible: Current page has aria-current=\"page\"",
+      "baseline": "passed",
+      "kills": 0
+    }
+  ],
+  "score": {
+    "killed": 12,
+    "total": 20
+  },
+  "unproven": [
+    "Displays current page and total pages",
+    "Shows page number buttons for navigation",
+    "Displays \"Page X of Y\" text",
+    "Accessible: Previous/Next buttons have aria-labels",
+    "Accessible: Current page has aria-current=\"page\""
+  ],
+  "suspects": []
+}

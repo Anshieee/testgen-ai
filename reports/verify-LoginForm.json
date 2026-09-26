@@ -1,0 +1,249 @@
+{
+  "component": "LoginForm",
+  "spec": "tests/e2e/LoginForm.spec.ts",
+  "mutants": [
+    {
+      "id": 1,
+      "op": "state update skipped",
+      "line": 18,
+      "before": "setError('');",
+      "after": "((..._args: unknown[]) => undefined)('');",
+      "killed": true,
+      "killedBy": [
+        "Form clears errors on new attempt"
+      ]
+    },
+    {
+      "id": 2,
+      "op": "state update skipped",
+      "line": 21,
+      "before": "setError('Email and password are required');",
+      "after": "((..._args: unknown[]) => undefined)('Email and password are required');",
+      "killed": true,
+      "killedBy": [
+        "Form requires both email and password",
+        "Form displays error messages",
+        "Form clears errors on new attempt"
+      ]
+    },
+    {
+      "id": 3,
+      "op": "state update skipped",
+      "line": 26,
+      "before": "setError('Invalid email format');",
+      "after": "((..._args: unknown[]) => undefined)('Invalid email format');",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 4,
+      "op": "callback not called",
+      "line": 30,
+      "before": "onSubmit(email, password);",
+      "after": "((..._args: unknown[]) => undefined)?.(email, password);",
+      "killed": true,
+      "killedBy": [
+        "Form calls onSubmit with correct credentials",
+        "Form clears errors on new attempt"
+      ]
+    },
+    {
+      "id": 5,
+      "op": "callback argument wrong",
+      "line": 30,
+      "before": "onSubmit(email, password);",
+      "after": "onSubmit(undefined as any);",
+      "killed": true,
+      "killedBy": [
+        "Form calls onSubmit with correct credentials"
+      ]
+    },
+    {
+      "id": 6,
+      "op": "handler removed",
+      "line": 34,
+      "before": "<form data-testid=\"login-form\" onSubmit={handleSubmit}>",
+      "after": "<form data-testid=\"login-form\" onSubmit={undefined}>",
+      "killed": true,
+      "killedBy": [
+        "Form requires both email and password",
+        "Form displays error messages",
+        "Form calls onSubmit with correct credentials",
+        "Form clears errors on new attempt"
+      ]
+    },
+    {
+      "id": 7,
+      "op": "handler removed",
+      "line": 42,
+      "before": "onChange={(e) => setEmail(e.target.value)}",
+      "after": "onChange={undefined}",
+      "killed": true,
+      "killedBy": [
+        "Form validates email format",
+        "Form calls onSubmit with correct credentials",
+        "Form clears errors on new attempt"
+      ]
+    },
+    {
+      "id": 8,
+      "op": "state update skipped",
+      "line": 42,
+      "before": "onChange={(e) => setEmail(e.target.value)}",
+      "after": "onChange={(e) => ((..._args: unknown[]) => undefined)(e.target.value)}",
+      "killed": true,
+      "killedBy": [
+        "Form validates email format",
+        "Form calls onSubmit with correct credentials",
+        "Form clears errors on new attempt"
+      ]
+    },
+    {
+      "id": 9,
+      "op": "disabled never set",
+      "line": 43,
+      "before": "disabled={isLoading}",
+      "after": "disabled={false}",
+      "killed": true,
+      "killedBy": [
+        "Form is disabled during submission",
+        "Submit button shows loading state"
+      ]
+    },
+    {
+      "id": 10,
+      "op": "handler removed",
+      "line": 54,
+      "before": "onChange={(e) => setPassword(e.target.value)}",
+      "after": "onChange={undefined}",
+      "killed": true,
+      "killedBy": [
+        "Form calls onSubmit with correct credentials",
+        "Form clears errors on new attempt"
+      ]
+    },
+    {
+      "id": 11,
+      "op": "state update skipped",
+      "line": 54,
+      "before": "onChange={(e) => setPassword(e.target.value)}",
+      "after": "onChange={(e) => ((..._args: unknown[]) => undefined)(e.target.value)}",
+      "killed": true,
+      "killedBy": [
+        "Form calls onSubmit with correct credentials",
+        "Form clears errors on new attempt"
+      ]
+    },
+    {
+      "id": 12,
+      "op": "disabled never set",
+      "line": 55,
+      "before": "disabled={isLoading}",
+      "after": "disabled={false}",
+      "killed": true,
+      "killedBy": [
+        "Form is disabled during submission",
+        "Submit button shows loading state"
+      ]
+    },
+    {
+      "id": 13,
+      "op": "condition inverted",
+      "line": 59,
+      "before": "{error && <div data-testid=\"error-message\">{error}</div>}",
+      "after": "{!(error) && <div data-testid=\"error-message\">{error}</div>}",
+      "killed": true,
+      "killedBy": [
+        "Form requires both email and password",
+        "Form displays error messages",
+        "Form clears errors on new attempt"
+      ]
+    },
+    {
+      "id": 14,
+      "op": "rendered value dropped",
+      "line": 59,
+      "before": "{error && <div data-testid=\"error-message\">{error}</div>}",
+      "after": "{error && <div data-testid=\"error-message\">{null}</div>}",
+      "killed": true,
+      "killedBy": [
+        "Form requires both email and password",
+        "Form displays error messages",
+        "Form clears errors on new attempt"
+      ]
+    },
+    {
+      "id": 15,
+      "op": "disabled never set",
+      "line": 64,
+      "before": "disabled={isLoading}",
+      "after": "disabled={false}",
+      "killed": true,
+      "killedBy": [
+        "Form is disabled during submission",
+        "Submit button shows loading state"
+      ]
+    },
+    {
+      "id": 16,
+      "op": "ternary branches swapped",
+      "line": 66,
+      "before": "{isLoading ? 'Logging in...' : 'Login'}",
+      "after": "{isLoading ? 'Login' : 'Logging in...'}",
+      "killed": true,
+      "killedBy": [
+        "Submit button shows loading state"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "title": "Form renders with email and password inputs",
+      "baseline": "passed",
+      "kills": 0
+    },
+    {
+      "title": "Form validates email format",
+      "baseline": "passed",
+      "kills": 2
+    },
+    {
+      "title": "Form requires both email and password",
+      "baseline": "passed",
+      "kills": 4
+    },
+    {
+      "title": "Form displays error messages",
+      "baseline": "passed",
+      "kills": 4
+    },
+    {
+      "title": "Form is disabled during submission",
+      "baseline": "passed",
+      "kills": 3
+    },
+    {
+      "title": "Form calls onSubmit with correct credentials",
+      "baseline": "passed",
+      "kills": 7
+    },
+    {
+      "title": "Form clears errors on new attempt",
+      "baseline": "passed",
+      "kills": 10
+    },
+    {
+      "title": "Submit button shows loading state",
+      "baseline": "passed",
+      "kills": 4
+    }
+  ],
+  "score": {
+    "killed": 15,
+    "total": 16
+  },
+  "unproven": [
+    "Form renders with email and password inputs"
+  ],
+  "suspects": []
+}
