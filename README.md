@@ -141,7 +141,9 @@ npx ts-node src/cli.ts report reports/index.html                    # HTML dashb
 npm run testgen:all            # regenerate all specs (byte-identical to the committed ones)
 npx playwright test            # 201 passed, 23 skipped (the honest test.fixme() criteria), 0 failed
 npm run mutation               # planted bugs → reports/mutation-generated.json
-TESTGEN_MAX_MUTANTS=20 npx ts-node src/cli.ts verify Counter tests/r4
+TESTGEN_MAX_MUTANTS=24 npx ts-node src/cli.ts verify Counter tests/r4   # the lie detector example
+TESTGEN_MAX_MUTANTS=20 npx ts-node src/cli.ts verify <Component>     # any suite; writes reports/verify-<Component>.json
+npx ts-node --transpile-only scripts/mcp-smoke.ts Counter             # every MCP tool, as Bob calls them
 ```
 
 ## Limitations (honest)
@@ -156,12 +158,13 @@ TESTGEN_MAX_MUTANTS=20 npx ts-node src/cli.ts verify Counter tests/r4
 ```
 src/            generator, rule engine, verify (auto-mutate.ts), MCP server, HTML report
 harness/        Vite app that mounts any example component with fixtures
-examples/       16 components + stories (Toggle, Rating, Alert, Counter, CharTextarea written by Bob)
-tests/e2e/      generated specs      tests/bob/  Bob's gap tests      tests/r4/  round-4 unedited
+examples/       17 components + stories (Toggle, Rating, Alert, Counter, CharTextarea, SearchBox written blind by Bob)
+tests/e2e/      generated specs      tests/bob/  Bob's gap tests      tests/r4/, tests/r6/  blind rounds, unedited
 scripts/        planted-bug mutation check, MCP smoke test
 reports/        every measured number
 bob_sessions/   exported IBM Bob sessions + consumption screenshots
 .bob/           MCP config, Test Engineer mode, testgen skill
+.github/        CI: regenerate (must be byte-identical), run, verify
 ```
 
 ## License

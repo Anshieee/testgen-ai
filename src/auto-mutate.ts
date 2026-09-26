@@ -287,15 +287,21 @@ export function findSuspects(
     // Identifiers this test has already shown it checks: it killed a mutant
     // that removed them. A surviving mutant of the same identifier elsewhere
     // (another handler, another branch) is a coverage gap, not a lie.
+    // Compared by concept, not spelling: killing the `atMax` mutant proves the
+    // test checks the maximum, so a surviving `max` guard elsewhere is not a lie.
+    const concept = (id: string) =>
+      split(id).filter(p => !STOP.has(p) && !compWords.has(p) && !AFFIX.has(p)).sort().join(' ');
     const proven = new Set(
       results
         .filter(r => r.killedBy?.includes(t))
         .flatMap(r => mutants.find(x => x.id === r.id)?.touched ?? [])
+        .flatMap(id => [id, concept(id)])
+        .filter(Boolean)
     );
     for (const m of results.filter(r => !r.killed)) {
       const mut = mutants.find(x => x.id === m.id)!;
       for (const id of mut.touched) {
-        if (proven.has(id)) continue;
+        if (proven.has(id) || (concept(id) && proven.has(concept(id)))) continue;
         // Every distinctive part of the identifier must be named by the title:
         // `onPageChange` needs "page" AND "change", `max` needs "max…".
         const parts = split(id).filter(p => !STOP.has(p) && !compWords.has(p) && !AFFIX.has(p));
