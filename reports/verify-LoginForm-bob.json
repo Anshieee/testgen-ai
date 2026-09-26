@@ -1,0 +1,252 @@
+{
+  "component": "LoginForm",
+  "spec": "tests/bob/LoginForm.spec.ts",
+  "mutants": [
+    {
+      "id": 1,
+      "op": "state update skipped",
+      "line": 18,
+      "before": "setError('');",
+      "after": "((..._args: unknown[]) => undefined)('');",
+      "killed": true,
+      "killedBy": [
+        "Form clears the error message when a new submit attempt starts"
+      ]
+    },
+    {
+      "id": 2,
+      "op": "state update skipped",
+      "line": 21,
+      "before": "setError('Email and password are required');",
+      "after": "((..._args: unknown[]) => undefined)('Email and password are required');",
+      "killed": true,
+      "killedBy": [
+        "Form shows \"Email and password are required\" when submitted with empty fields",
+        "Form clears the error message when a new submit attempt starts"
+      ]
+    },
+    {
+      "id": 3,
+      "op": "state update skipped",
+      "line": 26,
+      "before": "setError('Invalid email format');",
+      "after": "((..._args: unknown[]) => undefined)('Invalid email format');",
+      "killed": true,
+      "killedBy": [
+        "Form shows \"Invalid email format\" error for a value without @ sign"
+      ]
+    },
+    {
+      "id": 4,
+      "op": "callback not called",
+      "line": 30,
+      "before": "onSubmit(email, password);",
+      "after": "((..._args: unknown[]) => undefined)?.(email, password);",
+      "killed": true,
+      "killedBy": [
+        "Form calls onSubmit with the typed email and password"
+      ]
+    },
+    {
+      "id": 5,
+      "op": "callback argument wrong",
+      "line": 30,
+      "before": "onSubmit(email, password);",
+      "after": "onSubmit(undefined as any);",
+      "killed": true,
+      "killedBy": [
+        "Form calls onSubmit with the typed email and password"
+      ]
+    },
+    {
+      "id": 6,
+      "op": "handler removed",
+      "line": 34,
+      "before": "<form data-testid=\"login-form\" onSubmit={handleSubmit}>",
+      "after": "<form data-testid=\"login-form\" onSubmit={undefined}>",
+      "killed": true,
+      "killedBy": [
+        "Form shows \"Invalid email format\" error for a value without @ sign",
+        "Form shows \"Email and password are required\" when submitted with empty fields",
+        "Form clears the error message when a new submit attempt starts",
+        "Form calls onSubmit with the typed email and password"
+      ]
+    },
+    {
+      "id": 7,
+      "op": "handler removed",
+      "line": 42,
+      "before": "onChange={(e) => setEmail(e.target.value)}",
+      "after": "onChange={undefined}",
+      "killed": true,
+      "killedBy": [
+        "Form shows \"Invalid email format\" error for a value without @ sign",
+        "Form clears the error message when a new submit attempt starts",
+        "Form calls onSubmit with the typed email and password"
+      ]
+    },
+    {
+      "id": 8,
+      "op": "state update skipped",
+      "line": 42,
+      "before": "onChange={(e) => setEmail(e.target.value)}",
+      "after": "onChange={(e) => ((..._args: unknown[]) => undefined)(e.target.value)}",
+      "killed": true,
+      "killedBy": [
+        "Form shows \"Invalid email format\" error for a value without @ sign",
+        "Form clears the error message when a new submit attempt starts",
+        "Form calls onSubmit with the typed email and password"
+      ]
+    },
+    {
+      "id": 9,
+      "op": "disabled never set",
+      "line": 43,
+      "before": "disabled={isLoading}",
+      "after": "disabled={false}",
+      "killed": true,
+      "killedBy": [
+        "Email input is disabled when isLoading is true"
+      ]
+    },
+    {
+      "id": 10,
+      "op": "handler removed",
+      "line": 54,
+      "before": "onChange={(e) => setPassword(e.target.value)}",
+      "after": "onChange={undefined}",
+      "killed": true,
+      "killedBy": [
+        "Form shows \"Invalid email format\" error for a value without @ sign",
+        "Form clears the error message when a new submit attempt starts",
+        "Form calls onSubmit with the typed email and password"
+      ]
+    },
+    {
+      "id": 11,
+      "op": "state update skipped",
+      "line": 54,
+      "before": "onChange={(e) => setPassword(e.target.value)}",
+      "after": "onChange={(e) => ((..._args: unknown[]) => undefined)(e.target.value)}",
+      "killed": true,
+      "killedBy": [
+        "Form shows \"Invalid email format\" error for a value without @ sign",
+        "Form clears the error message when a new submit attempt starts",
+        "Form calls onSubmit with the typed email and password"
+      ]
+    },
+    {
+      "id": 12,
+      "op": "disabled never set",
+      "line": 55,
+      "before": "disabled={isLoading}",
+      "after": "disabled={false}",
+      "killed": true,
+      "killedBy": [
+        "Password input is disabled when isLoading is true"
+      ]
+    },
+    {
+      "id": 13,
+      "op": "condition inverted",
+      "line": 59,
+      "before": "{error && <div data-testid=\"error-message\">{error}</div>}",
+      "after": "{!(error) && <div data-testid=\"error-message\">{error}</div>}",
+      "killed": true,
+      "killedBy": [
+        "Form shows \"Invalid email format\" error for a value without @ sign",
+        "Form shows \"Email and password are required\" when submitted with empty fields",
+        "Form clears the error message when a new submit attempt starts"
+      ]
+    },
+    {
+      "id": 14,
+      "op": "rendered value dropped",
+      "line": 59,
+      "before": "{error && <div data-testid=\"error-message\">{error}</div>}",
+      "after": "{error && <div data-testid=\"error-message\">{null}</div>}",
+      "killed": true,
+      "killedBy": [
+        "Form shows \"Invalid email format\" error for a value without @ sign",
+        "Form shows \"Email and password are required\" when submitted with empty fields",
+        "Form clears the error message when a new submit attempt starts"
+      ]
+    },
+    {
+      "id": 15,
+      "op": "disabled never set",
+      "line": 64,
+      "before": "disabled={isLoading}",
+      "after": "disabled={false}",
+      "killed": true,
+      "killedBy": [
+        "Submit button is disabled when isLoading is true"
+      ]
+    },
+    {
+      "id": 16,
+      "op": "ternary branches swapped",
+      "line": 66,
+      "before": "{isLoading ? 'Logging in...' : 'Login'}",
+      "after": "{isLoading ? 'Login' : 'Logging in...'}",
+      "killed": true,
+      "killedBy": [
+        "Submit button shows \"Logging in...\" text when isLoading is true",
+        "Submit button shows \"Login\" text when isLoading is false"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "title": "Form shows \"Invalid email format\" error for a value without @ sign",
+      "baseline": "passed",
+      "kills": 8
+    },
+    {
+      "title": "Form shows \"Email and password are required\" when submitted with empty fields",
+      "baseline": "passed",
+      "kills": 4
+    },
+    {
+      "title": "Form clears the error message when a new submit attempt starts",
+      "baseline": "passed",
+      "kills": 9
+    },
+    {
+      "title": "Form calls onSubmit with the typed email and password",
+      "baseline": "passed",
+      "kills": 7
+    },
+    {
+      "title": "Email input is disabled when isLoading is true",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Password input is disabled when isLoading is true",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Submit button is disabled when isLoading is true",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Submit button shows \"Logging in...\" text when isLoading is true",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Submit button shows \"Login\" text when isLoading is false",
+      "baseline": "passed",
+      "kills": 1
+    }
+  ],
+  "score": {
+    "killed": 16,
+    "total": 16
+  },
+  "unproven": [],
+  "suspects": []
+}

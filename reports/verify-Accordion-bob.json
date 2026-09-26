@@ -1,0 +1,177 @@
+{
+  "component": "Accordion",
+  "spec": "tests/bob/Accordion.spec.ts",
+  "mutants": [
+    {
+      "id": 1,
+      "op": "state update skipped",
+      "line": 34,
+      "before": "setExpandedItems(newExpanded);",
+      "after": "((..._args: unknown[]) => undefined)(newExpanded);",
+      "killed": true,
+      "killedBy": [
+        "Accordion icon gains the expanded class when the item is expanded",
+        "Accordion icon loses the expanded class when the item is collapsed again",
+        "Only the expanded item icon has the expanded class (single mode)",
+        "Content panel is shown only when the item is expanded",
+        "Expanded accordion panel displays the item content text"
+      ]
+    },
+    {
+      "id": 2,
+      "op": "callback not called",
+      "line": 35,
+      "before": "onItemToggle?.(id);",
+      "after": "((..._args: unknown[]) => undefined)?.(id);",
+      "killed": true,
+      "killedBy": [
+        "onItemToggle is called with the toggled item id",
+        "onItemToggle is called with the correct id for a different item"
+      ]
+    },
+    {
+      "id": 3,
+      "op": "callback argument wrong",
+      "line": 35,
+      "before": "onItemToggle?.(id);",
+      "after": "onItemToggle?.(undefined as any);",
+      "killed": true,
+      "killedBy": [
+        "onItemToggle is called with the toggled item id",
+        "onItemToggle is called with the correct id for a different item"
+      ]
+    },
+    {
+      "id": 4,
+      "op": "handler removed",
+      "line": 45,
+      "before": "onClick={() => handleToggle(item.id)}",
+      "after": "onClick={undefined}",
+      "killed": true,
+      "killedBy": [
+        "onItemToggle is called with the toggled item id",
+        "onItemToggle is called with the correct id for a different item",
+        "Accordion icon gains the expanded class when the item is expanded",
+        "Accordion icon loses the expanded class when the item is collapsed again",
+        "Only the expanded item icon has the expanded class (single mode)",
+        "Content panel is shown only when the item is expanded",
+        "Expanded accordion panel displays the item content text"
+      ]
+    },
+    {
+      "id": 5,
+      "op": "rendered value dropped",
+      "line": 49,
+      "before": "<span className=\"accordion-title\">{item.title}</span>",
+      "after": "<span className=\"accordion-title\">{null}</span>",
+      "killed": true,
+      "killedBy": [
+        "Each accordion button displays the item title text"
+      ]
+    },
+    {
+      "id": 6,
+      "op": "class dropped",
+      "line": 51,
+      "before": "className={`accordion-icon ${expandedItems.has(item.id) ? 'expanded' : ''}`}",
+      "after": "className={`accordion-icon `}",
+      "killed": true,
+      "killedBy": [
+        "Accordion icon gains the expanded class when the item is expanded",
+        "Accordion icon loses the expanded class when the item is collapsed again",
+        "Only the expanded item icon has the expanded class (single mode)"
+      ]
+    },
+    {
+      "id": 7,
+      "op": "ternary branches swapped",
+      "line": 51,
+      "before": "className={`accordion-icon ${expandedItems.has(item.id) ? 'expanded' : ''}`}",
+      "after": "className={`accordion-icon ${expandedItems.has(item.id) ? '' : 'expanded'}`}",
+      "killed": true,
+      "killedBy": [
+        "Accordion icon gains the expanded class when the item is expanded",
+        "Accordion icon loses the expanded class when the item is collapsed again",
+        "Collapsed accordion items do not carry the expanded class on their icon",
+        "Only the expanded item icon has the expanded class (single mode)"
+      ]
+    },
+    {
+      "id": 8,
+      "op": "condition inverted",
+      "line": 58,
+      "before": "{expandedItems.has(item.id) && (",
+      "after": "{!(expandedItems.has(item.id)) && (",
+      "killed": true,
+      "killedBy": [
+        "Content panel is shown only when the item is expanded",
+        "Expanded accordion panel displays the item content text"
+      ]
+    },
+    {
+      "id": 9,
+      "op": "rendered value dropped",
+      "line": 64,
+      "before": "<div className=\"accordion-content\">{item.content}</div>",
+      "after": "<div className=\"accordion-content\">{null}</div>",
+      "killed": true,
+      "killedBy": [
+        "Content panel is shown only when the item is expanded",
+        "Expanded accordion panel displays the item content text"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "title": "onItemToggle is called with the toggled item id",
+      "baseline": "passed",
+      "kills": 3
+    },
+    {
+      "title": "onItemToggle is called with the correct id for a different item",
+      "baseline": "passed",
+      "kills": 3
+    },
+    {
+      "title": "Accordion icon gains the expanded class when the item is expanded",
+      "baseline": "passed",
+      "kills": 4
+    },
+    {
+      "title": "Accordion icon loses the expanded class when the item is collapsed again",
+      "baseline": "passed",
+      "kills": 4
+    },
+    {
+      "title": "Collapsed accordion items do not carry the expanded class on their icon",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Only the expanded item icon has the expanded class (single mode)",
+      "baseline": "passed",
+      "kills": 4
+    },
+    {
+      "title": "Each accordion button displays the item title text",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Content panel is shown only when the item is expanded",
+      "baseline": "passed",
+      "kills": 4
+    },
+    {
+      "title": "Expanded accordion panel displays the item content text",
+      "baseline": "passed",
+      "kills": 4
+    }
+  ],
+  "score": {
+    "killed": 9,
+    "total": 9
+  },
+  "unproven": [],
+  "suspects": []
+}

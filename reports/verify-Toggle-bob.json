@@ -1,0 +1,138 @@
+{
+  "component": "Toggle",
+  "spec": "tests/bob/Toggle.spec.ts",
+  "mutants": [
+    {
+      "id": 1,
+      "op": "guard removed",
+      "line": 19,
+      "before": "if (disabled) return;",
+      "after": "if (false) return;",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 2,
+      "op": "state update skipped",
+      "line": 21,
+      "before": "setChecked(next);",
+      "after": "((..._args: unknown[]) => undefined)(next);",
+      "killed": true,
+      "killedBy": [
+        "Clicking the toggle flips the state text from Off to On",
+        "Clicking the toggle twice returns the state text to Off"
+      ]
+    },
+    {
+      "id": 3,
+      "op": "callback not called",
+      "line": 22,
+      "before": "onChange?.(next);",
+      "after": "((..._args: unknown[]) => undefined)?.(next);",
+      "killed": true,
+      "killedBy": [
+        "onChange is called with `true` when toggling from off to on",
+        "onChange is called with `false` when toggling from on to off"
+      ]
+    },
+    {
+      "id": 4,
+      "op": "callback argument wrong",
+      "line": 22,
+      "before": "onChange?.(next);",
+      "after": "onChange?.(undefined as any);",
+      "killed": true,
+      "killedBy": [
+        "onChange is called with `true` when toggling from off to on",
+        "onChange is called with `false` when toggling from on to off"
+      ]
+    },
+    {
+      "id": 5,
+      "op": "rendered value dropped",
+      "line": 28,
+      "before": "{label}",
+      "after": "{null}",
+      "killed": true,
+      "killedBy": [
+        "Toggle renders with the provided label text visible"
+      ]
+    },
+    {
+      "id": 6,
+      "op": "disabled never set",
+      "line": 34,
+      "before": "disabled={disabled}",
+      "after": "disabled={false}",
+      "killed": true,
+      "killedBy": [
+        "Toggle switch button is natively disabled when disabled prop is true"
+      ]
+    },
+    {
+      "id": 7,
+      "op": "handler removed",
+      "line": 35,
+      "before": "onClick={handleClick}",
+      "after": "onClick={undefined}",
+      "killed": true,
+      "killedBy": [
+        "Clicking the toggle flips the state text from Off to On",
+        "Clicking the toggle twice returns the state text to Off",
+        "onChange is called with `true` when toggling from off to on",
+        "onChange is called with `false` when toggling from on to off"
+      ]
+    },
+    {
+      "id": 8,
+      "op": "ternary branches swapped",
+      "line": 39,
+      "before": "{checked ? 'On' : 'Off'}",
+      "after": "{checked ? 'Off' : 'On'}",
+      "killed": true,
+      "killedBy": [
+        "Clicking the toggle flips the state text from Off to On",
+        "Clicking the toggle twice returns the state text to Off",
+        "onChange is called with `false` when toggling from on to off"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "title": "Clicking the toggle flips the state text from Off to On",
+      "baseline": "passed",
+      "kills": 3
+    },
+    {
+      "title": "Clicking the toggle twice returns the state text to Off",
+      "baseline": "passed",
+      "kills": 3
+    },
+    {
+      "title": "Toggle renders with the provided label text visible",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Toggle switch button is natively disabled when disabled prop is true",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "onChange is called with `true` when toggling from off to on",
+      "baseline": "passed",
+      "kills": 3
+    },
+    {
+      "title": "onChange is called with `false` when toggling from on to off",
+      "baseline": "passed",
+      "kills": 4
+    }
+  ],
+  "score": {
+    "killed": 7,
+    "total": 8
+  },
+  "unproven": [],
+  "suspects": []
+}

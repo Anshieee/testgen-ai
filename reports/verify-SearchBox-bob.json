@@ -1,0 +1,314 @@
+{
+  "component": "SearchBox",
+  "spec": "tests/bob/SearchBox.spec.ts",
+  "mutants": [
+    {
+      "id": 1,
+      "op": "state update skipped",
+      "line": 24,
+      "before": "setValue(next);",
+      "after": "((..._args: unknown[]) => undefined)(next);",
+      "killed": true,
+      "killedBy": [
+        "Typing updates the displayed value in the input",
+        "Clear button appears after typing",
+        "Clicking the clear button empties the input",
+        "Clicking the clear button calls onClear",
+        "Clicking the clear button calls onChange with an empty string",
+        "Pressing Enter calls onSearch with the current value",
+        "Clicking the Search button calls onSearch with the current value"
+      ]
+    },
+    {
+      "id": 2,
+      "op": "callback not called",
+      "line": 25,
+      "before": "onChange?.(next);",
+      "after": "((..._args: unknown[]) => undefined)?.(next);",
+      "killed": true,
+      "killedBy": [
+        "Typing calls onChange with the new text"
+      ]
+    },
+    {
+      "id": 3,
+      "op": "callback argument wrong",
+      "line": 25,
+      "before": "onChange?.(next);",
+      "after": "onChange?.(undefined as any);",
+      "killed": true,
+      "killedBy": [
+        "Typing calls onChange with the new text"
+      ]
+    },
+    {
+      "id": 4,
+      "op": "callback not called",
+      "line": 30,
+      "before": "onSearch?.(value);",
+      "after": "((..._args: unknown[]) => undefined)?.(value);",
+      "killed": true,
+      "killedBy": [
+        "Pressing Enter calls onSearch with the current value"
+      ]
+    },
+    {
+      "id": 5,
+      "op": "callback argument wrong",
+      "line": 30,
+      "before": "onSearch?.(value);",
+      "after": "onSearch?.(undefined as any);",
+      "killed": true,
+      "killedBy": [
+        "Pressing Enter calls onSearch with the current value"
+      ]
+    },
+    {
+      "id": 6,
+      "op": "callback not called",
+      "line": 35,
+      "before": "onSearch?.(value);",
+      "after": "((..._args: unknown[]) => undefined)?.(value);",
+      "killed": true,
+      "killedBy": [
+        "Clicking the Search button calls onSearch with the current value"
+      ]
+    },
+    {
+      "id": 7,
+      "op": "callback argument wrong",
+      "line": 35,
+      "before": "onSearch?.(value);",
+      "after": "onSearch?.(undefined as any);",
+      "killed": true,
+      "killedBy": [
+        "Clicking the Search button calls onSearch with the current value"
+      ]
+    },
+    {
+      "id": 8,
+      "op": "state update skipped",
+      "line": 39,
+      "before": "setValue('');",
+      "after": "((..._args: unknown[]) => undefined)('');",
+      "killed": true,
+      "killedBy": [
+        "Clicking the clear button empties the input"
+      ]
+    },
+    {
+      "id": 9,
+      "op": "callback not called",
+      "line": 40,
+      "before": "onChange?.('');",
+      "after": "((..._args: unknown[]) => undefined)?.('');",
+      "killed": true,
+      "killedBy": [
+        "Clicking the clear button calls onChange with an empty string"
+      ]
+    },
+    {
+      "id": 10,
+      "op": "callback argument wrong",
+      "line": 40,
+      "before": "onChange?.('');",
+      "after": "onChange?.(undefined as any);",
+      "killed": true,
+      "killedBy": [
+        "Clicking the clear button calls onChange with an empty string"
+      ]
+    },
+    {
+      "id": 11,
+      "op": "callback not called",
+      "line": 41,
+      "before": "onClear?.();",
+      "after": "((..._args: unknown[]) => undefined)?.();",
+      "killed": true,
+      "killedBy": [
+        "Clicking the clear button calls onClear"
+      ]
+    },
+    {
+      "id": 12,
+      "op": "disabled never set",
+      "line": 51,
+      "before": "disabled={disabled}",
+      "after": "disabled={false}",
+      "killed": true,
+      "killedBy": [
+        "When disabled, the search input is disabled"
+      ]
+    },
+    {
+      "id": 13,
+      "op": "handler removed",
+      "line": 52,
+      "before": "onChange={handleChange}",
+      "after": "onChange={undefined}",
+      "killed": true,
+      "killedBy": [
+        "Typing updates the displayed value in the input",
+        "Typing calls onChange with the new text",
+        "Clear button appears after typing",
+        "Clicking the clear button empties the input",
+        "Clicking the clear button calls onClear",
+        "Clicking the clear button calls onChange with an empty string",
+        "Pressing Enter calls onSearch with the current value",
+        "Clicking the Search button calls onSearch with the current value"
+      ]
+    },
+    {
+      "id": 14,
+      "op": "handler removed",
+      "line": 53,
+      "before": "onKeyDown={handleKeyDown}",
+      "after": "onKeyDown={undefined}",
+      "killed": true,
+      "killedBy": [
+        "Pressing Enter calls onSearch with the current value"
+      ]
+    },
+    {
+      "id": 15,
+      "op": "condition inverted",
+      "line": 57,
+      "before": "{value.length > 0 && (",
+      "after": "{!(value.length > 0) && (",
+      "killed": true,
+      "killedBy": [
+        "Clear button is not visible when the input is empty",
+        "Clear button appears after typing",
+        "Clicking the clear button empties the input",
+        "Clicking the clear button calls onClear",
+        "Clicking the clear button calls onChange with an empty string",
+        "When the disabled prop is true, the clear button is disabled when it is visible"
+      ]
+    },
+    {
+      "id": 16,
+      "op": "comparison off by one",
+      "line": 57,
+      "before": "{value.length > 0 && (",
+      "after": "{value.length >= 0 && (",
+      "killed": true,
+      "killedBy": [
+        "Clear button is not visible when the input is empty"
+      ]
+    },
+    {
+      "id": 17,
+      "op": "handler removed",
+      "line": 60,
+      "before": "onClick={handleClear}",
+      "after": "onClick={undefined}",
+      "killed": true,
+      "killedBy": [
+        "Clicking the clear button empties the input",
+        "Clicking the clear button calls onClear",
+        "Clicking the clear button calls onChange with an empty string"
+      ]
+    },
+    {
+      "id": 18,
+      "op": "disabled never set",
+      "line": 61,
+      "before": "disabled={disabled}",
+      "after": "disabled={false}",
+      "killed": true,
+      "killedBy": [
+        "When the disabled prop is true, the clear button is disabled when it is visible"
+      ]
+    },
+    {
+      "id": 19,
+      "op": "handler removed",
+      "line": 70,
+      "before": "onClick={handleSearchClick}",
+      "after": "onClick={undefined}",
+      "killed": true,
+      "killedBy": [
+        "Clicking the Search button calls onSearch with the current value"
+      ]
+    },
+    {
+      "id": 20,
+      "op": "disabled never set",
+      "line": 71,
+      "before": "disabled={disabled}",
+      "after": "disabled={false}",
+      "killed": true,
+      "killedBy": [
+        "When disabled, the Search button is disabled"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "title": "Typing updates the displayed value in the input",
+      "baseline": "passed",
+      "kills": 2
+    },
+    {
+      "title": "Typing calls onChange with the new text",
+      "baseline": "passed",
+      "kills": 3
+    },
+    {
+      "title": "Clear button is not visible when the input is empty",
+      "baseline": "passed",
+      "kills": 2
+    },
+    {
+      "title": "Clear button appears after typing",
+      "baseline": "passed",
+      "kills": 3
+    },
+    {
+      "title": "Clicking the clear button empties the input",
+      "baseline": "passed",
+      "kills": 5
+    },
+    {
+      "title": "Clicking the clear button calls onClear",
+      "baseline": "passed",
+      "kills": 5
+    },
+    {
+      "title": "Clicking the clear button calls onChange with an empty string",
+      "baseline": "passed",
+      "kills": 6
+    },
+    {
+      "title": "Pressing Enter calls onSearch with the current value",
+      "baseline": "passed",
+      "kills": 5
+    },
+    {
+      "title": "Clicking the Search button calls onSearch with the current value",
+      "baseline": "passed",
+      "kills": 5
+    },
+    {
+      "title": "When disabled, the search input is disabled",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "When disabled, the Search button is disabled",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "When the disabled prop is true, the clear button is disabled when it is visible",
+      "baseline": "passed",
+      "kills": 2
+    }
+  ],
+  "score": {
+    "killed": 20,
+    "total": 20
+  },
+  "unproven": [],
+  "suspects": []
+}

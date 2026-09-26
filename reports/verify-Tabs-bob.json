@@ -1,0 +1,171 @@
+{
+  "component": "Tabs",
+  "spec": "tests/bob/Tabs.spec.ts",
+  "mutants": [
+    {
+      "id": 1,
+      "op": "state update skipped",
+      "line": 26,
+      "before": "setActiveTab(tabId);",
+      "after": "((..._args: unknown[]) => undefined)(tabId);",
+      "killed": true,
+      "killedBy": [
+        "Clicking a tab makes its content panel visible",
+        "Active tab button has aria-selected true after clicking",
+        "Active class moves to the clicked tab"
+      ]
+    },
+    {
+      "id": 2,
+      "op": "callback not called",
+      "line": 27,
+      "before": "onTabChange?.(tabId);",
+      "after": "((..._args: unknown[]) => undefined)?.(tabId);",
+      "killed": true,
+      "killedBy": [
+        "onTabChange is called with the id of the clicked tab"
+      ]
+    },
+    {
+      "id": 3,
+      "op": "callback argument wrong",
+      "line": 27,
+      "before": "onTabChange?.(tabId);",
+      "after": "onTabChange?.(undefined as any);",
+      "killed": true,
+      "killedBy": [
+        "onTabChange is called with the id of the clicked tab"
+      ]
+    },
+    {
+      "id": 4,
+      "op": "disabled never set",
+      "line": 42,
+      "before": "disabled={tab.disabled}",
+      "after": "disabled={false}",
+      "killed": true,
+      "killedBy": [
+        "Disabled tab button is natively disabled"
+      ]
+    },
+    {
+      "id": 5,
+      "op": "handler removed",
+      "line": 43,
+      "before": "onClick={() => handleTabClick(tab.id)}",
+      "after": "onClick={undefined}",
+      "killed": true,
+      "killedBy": [
+        "Clicking a tab makes its content panel visible",
+        "Active tab button has aria-selected true after clicking",
+        "onTabChange is called with the id of the clicked tab",
+        "Active class moves to the clicked tab"
+      ]
+    },
+    {
+      "id": 6,
+      "op": "class dropped",
+      "line": 44,
+      "before": "className={`tab-button ${activeTab === tab.id ? 'active' : ''} ${",
+      "after": "className={`tab-button  ${",
+      "killed": true,
+      "killedBy": [
+        "Active tab button has the active CSS class",
+        "Active class moves to the clicked tab"
+      ]
+    },
+    {
+      "id": 7,
+      "op": "ternary branches swapped",
+      "line": 44,
+      "before": "className={`tab-button ${activeTab === tab.id ? 'active' : ''} ${",
+      "after": "className={`tab-button ${activeTab === tab.id ? '' : 'active'} ${",
+      "killed": true,
+      "killedBy": [
+        "Active tab button has the active CSS class",
+        "Active class moves to the clicked tab"
+      ]
+    },
+    {
+      "id": 8,
+      "op": "class dropped",
+      "line": 44,
+      "before": "className={`tab-button ${activeTab === tab.id ? 'active' : ''} ${\n              tab.disabled ? 'disabled' : ''\n            }`}",
+      "after": "className={`tab-button ${activeTab === tab.id ? 'active' : ''} `}",
+      "killed": true,
+      "killedBy": [
+        "Disabled tab button has the disabled CSS class"
+      ]
+    },
+    {
+      "id": 9,
+      "op": "ternary branches swapped",
+      "line": 45,
+      "before": "tab.disabled ? 'disabled' : ''",
+      "after": "tab.disabled ? '' : 'disabled'",
+      "killed": true,
+      "killedBy": [
+        "Disabled tab button has the disabled CSS class"
+      ]
+    },
+    {
+      "id": 10,
+      "op": "rendered value dropped",
+      "line": 48,
+      "before": "{tab.label}",
+      "after": "{null}",
+      "killed": true,
+      "killedBy": [
+        "Each tab button displays its label text"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "title": "Clicking a tab makes its content panel visible",
+      "baseline": "passed",
+      "kills": 2
+    },
+    {
+      "title": "Active tab button has aria-selected true after clicking",
+      "baseline": "passed",
+      "kills": 2
+    },
+    {
+      "title": "onTabChange is called with the id of the clicked tab",
+      "baseline": "passed",
+      "kills": 3
+    },
+    {
+      "title": "Disabled tab button is natively disabled",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Active tab button has the active CSS class",
+      "baseline": "passed",
+      "kills": 2
+    },
+    {
+      "title": "Active class moves to the clicked tab",
+      "baseline": "passed",
+      "kills": 4
+    },
+    {
+      "title": "Disabled tab button has the disabled CSS class",
+      "baseline": "passed",
+      "kills": 2
+    },
+    {
+      "title": "Each tab button displays its label text",
+      "baseline": "passed",
+      "kills": 1
+    }
+  ],
+  "score": {
+    "killed": 10,
+    "total": 10
+  },
+  "unproven": [],
+  "suspects": []
+}
