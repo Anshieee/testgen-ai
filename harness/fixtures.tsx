@@ -110,7 +110,10 @@ export const fixtures: Record<string, Record<string, Fixture>> = {
   Pagination: {
     default: { props: { currentPage: 1, totalPages: 5, onPageChange: spy('onPageChange') } },
     middle: { props: { currentPage: 3, totalPages: 5, onPageChange: spy('onPageChange') } },
-    last: { props: { currentPage: 5, totalPages: 5, onPageChange: spy('onPageChange') } }
+    last: { props: { currentPage: 5, totalPages: 5, onPageChange: spy('onPageChange') } },
+    manyMiddle: { props: { currentPage: 10, totalPages: 20, onPageChange: spy('onPageChange') } },
+    manyNearStart: { props: { currentPage: 2, totalPages: 20, onPageChange: spy('onPageChange') } },
+    manyNearEnd: { props: { currentPage: 19, totalPages: 20, onPageChange: spy('onPageChange') } }
   },
   Tooltip: {
     default: { props: { content: 'Helpful hint', children: <button>Hover me</button>, delay: 0 } },
