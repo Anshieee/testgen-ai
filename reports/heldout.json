@@ -48,5 +48,15 @@
     "pending": 8,
     "wrong": 4,
     "note": "Frozen before Bob's run. 3 wrong + 1 partial (clicking a textarea instead of typing; a precondition 'after clearing' ignored). Bob flagged all 4. Fixed generically: now 1 correct, 0 wrong, 11 pending."
+  },
+  {
+    "round": "6",
+    "component": "SearchBox",
+    "session": "bob_sessions/08-heldout-searchbox.md",
+    "criteria": 12,
+    "correct": 1,
+    "pending": 6,
+    "wrong": 5,
+    "note": "Frozen at heldout-freeze-5 (numeric and text-field rules included). All 5 flawed tests FAILED rather than passing: typing done as a click, Enter never pressed, the input clicked instead of the Search button, and two fixtures in which the clear button never renders. The text-field rules did not apply: they required a length limit. Bob attributed all 5 to the tool."
   }
 ]
