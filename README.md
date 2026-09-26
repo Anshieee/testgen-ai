@@ -6,7 +6,7 @@ A green test suite is not the same as a useful one. Our first version generated 
 
 | Layer | What it does | Who does it |
 |---|---|---|
-| **1. Generate** | Reads the component's JSX and the story's acceptance criteria. Each criterion becomes a named-rule assertion, or an honest `test.fixme()` when no rule can prove it. | TestGenAI (static analysis + 45 named rules, no LLM, deterministic) |
+| **1. Generate** | Reads the component's JSX and the story's acceptance criteria. Each criterion becomes a named-rule assertion, or an honest `test.fixme()` when no rule can prove it. | TestGenAI (static analysis + 57 named rules, no LLM, deterministic) |
 | **2. Audit** | Reviews the tests against the story, flags tests that assert the wrong thing, and writes tests for the criteria TestGenAI left pending. | **IBM Bob**, via our MCP server + 🧪 Test Engineer mode |
 | **3. Prove** | `testgen verify` mutates the component automatically (callbacks not called, conditions inverted, guards removed, off-by-one…) and re-runs the suite. A test that never fails is **unproven**. A test whose title names a behaviour that a surviving mutant removed is a **🚩 suspect**. | TestGenAI |
 
@@ -29,32 +29,34 @@ Planted bugs are hand-written in `scripts/mutation-check.ts` (`npm run mutation`
 
 ### 2. Blind rounds: the generator on components it has never seen
 
-For each round, we froze the rules (git tags `heldout-freeze` … `heldout-freeze-4` for rounds 2–5; round 1 ran before any rule change). Bob then wrote a new component and story, instructed **not to open `src/` or `tests/`** (rounds 3–5 ran in the Test Engineer mode, which can only edit components, stories and fixtures), and we committed the generated spec unedited before making any fix.
+For each round, we froze the rules (git tags `heldout-freeze` … `heldout-freeze-5` for rounds 2–6; round 1 ran before any rule change). Bob then wrote a new component and story, instructed **not to open `src/` or `tests/`** (rounds 3–6 ran in the Test Engineer mode, which can only edit components, stories and fixtures), and we committed the generated spec unedited before making any fix. Afterwards we fixed each fault *generically* and checked that every other spec regenerates byte-identical.
 
-| Round | Component (written by Bob) | Correct | Pending (honest `fixme`) | Flawed |
-|---|---|---|---|---|
-| R1 | Toggle | 3 / 10 | 7 | 0 |
-| R2 | Rating | 4 / 12 | 7 | 1 |
-| R3 | Alert | 1 / 11 | 7 | 3 |
-| R4 | Counter | 0 / 10 | 6 | 4 |
-| R5 | CharTextarea | 0 / 12 | 8 | 4 |
+| Round | Component (written by Bob) | Correct | Pending (honest `fixme`) | Flawed | After generic fixes |
+|---|---|---|---|---|---|
+| R1 | Toggle | 3 / 10 | 7 | 0 | 10 / 10 |
+| R2 | Rating | 4 / 12 | 7 | 1 | 10 / 12 |
+| R3 | Alert | 1 / 11 | 7 | 3 | 11 / 11 |
+| R4 | Counter | 0 / 10 | 6 | 4 | 10 / 10, and one test found a **real bug** (§5) |
+| R5 | CharTextarea | 0 / 12 | 8 | 4 | 11 / 12 |
+| R6 | SearchBox | 1 / 12 | 6 | 5, all **failing** (none green) | 11 / 12 |
 
-These are not flattering numbers, and that is the point. On unseen code, a rule-based generator (like an LLM) will sometimes write tests that pass but check the wrong thing. **All 12 flawed tests were flagged by Bob's audit.** That result is why layers 2 and 3 exist.
+These are not flattering numbers, and that is the point. On unseen code, a rule-based generator (like an LLM) will sometimes write tests that check the wrong thing. **All 17 flawed tests were flagged by Bob's audit.** That result is why layers 2 and 3 exist.
+
+Round 6 taught us something about our own tooling too: Bob's MCP server had been running since before the freeze and served older rules. Regenerated with the frozen tag, round 6 is 2 correct / 6 pending / 4 flawed; `reports/heldout.json` records both. The server now reloads the rules on every call and prints the commit they come from.
 
 ### 3. The lie detector
 
 Here is round 4's unedited Counter suite run through `testgen verify`:
 
 ```
-$ npx ts-node src/cli.ts verify Counter tests/r4
-mutation score: 3/24
-🚩 "The increment button is disabled when the count reaches the maximum"
-     passes, yet the mutant that removed `max` survived
-🚩 "The decrement button is disabled when the count reaches the minimum"
-     passes, yet the mutant that removed `min` survived
+$ TESTGEN_MAX_MUTANTS=24 npx ts-node src/cli.ts verify Counter tests/r4
+   3/24 mutants killed
+   🚩 2 passing test(s) claim something a surviving mutant deleted:
+      - "The increment button is disabled when the value reaches the maximum" says "maximum", but still passes with `max` removed (mutant #10, guard removed, line 41)
+      - "The decrement button is disabled when the value reaches the minimum" says "minimum", but still passes with `min` removed (mutant #8, guard removed, line 36)
 ```
 
-Those are exactly the two tests that lied: both were green, and neither checked what its title claimed.
+Those are exactly the two tests that lied: both were green, and neither checked what its title claimed (they load the fully *disabled* counter, so the button is disabled for the wrong reason). No human had to read them.
 
 {{VERIFY_SECTION}}
 
@@ -67,6 +69,18 @@ TestGenAI left 4 of Pagination's layout criteria as `test.fixme()`. We planted 4
 | Generated only | 1 / 4 | 3 / 6 |
 | Bob's tests only | **4 / 4** | 4 / 6 |
 | Together | **4 / 4** | **6 / 6** |
+
+### 5. A real bug, found by a generated test and fixed by Bob
+
+After round 4 we added numeric-state rules (counters, quantity pickers). `numeric-clamp` does boundary-value analysis on its own: it picks the fixture whose step (3) does not divide the range (0–10). On the Counter Bob had written blind, that test failed:
+
+```
+Error: expect(received).toBeLessThanOrEqual(expected)
+Expected: <= 10
+Received:    12
+```
+
+The counter went 9 → 12 past its maximum. In `bob_sessions/07`, Bob confirmed the failure, changed only `examples/Counter.tsx` (clamping the next value to `[min, max]`), and re-ran the spec: 10/10 pass.
 
 ---
 
@@ -83,12 +97,13 @@ Bob is part of the build loop, not a single prompt. Every session is exported in
 | 05 | CharTextarea (blind R5) | Same, and found 4 flawed tests | 0.504 |
 | 06 | Pagination gap tests | Wrote tests for the 4 pending criteria; they caught 4/4 | 0.650 |
 | 07 | Counter bug fix | A generated test caught a real bug in round 4's Counter (9 → 12 past max 10); Bob fixed the component | 0.198 |
-| | **Total** | | **≈ 5.6 of 40** |
+| 08 | SearchBox (blind R6) | Wrote an unseen component + story, generated and ran the spec via MCP, audited it: found all 5 flawed tests | 0.495 |
+| | **Total** | | **≈ 6.1 of 40** |
 
 The Bob integration is in `.bob/`:
 
 - **`.bob/mcp.json`** registers `src/mcp-server.ts`, so Bob can call `testgen_analyze`, `testgen_generate` and `testgen_run` directly. `testgen_run` streams progress notifications and has hard caps, so it never hangs Bob.
-- **`.bob/custom_modes.yaml`** defines 🧪 **Test Engineer** mode. It can only edit `examples/*.tsx`, `examples/*.story.md` and `harness/fixtures.tsx`, so during blind rounds 3–5 Bob could not quietly edit the generator or its tests.
+- **`.bob/custom_modes.yaml`** defines 🧪 **Test Engineer** mode. It can only edit `examples/*.tsx`, `examples/*.story.md` and `harness/fixtures.tsx`, so during blind rounds 3–6 Bob could not quietly edit the generator or its tests.
 - **`.bob/skills/testgen`** is a skill that teaches Bob the generate → audit → verify workflow.
 
 ---
