@@ -1,0 +1,53 @@
+{
+  "testDir": "tests/bob",
+  "caught": 4,
+  "total": 6,
+  "results": [
+    {
+      "component": "Pagination",
+      "description": "Next skips a page",
+      "caught": false,
+      "by": []
+    },
+    {
+      "component": "Pagination",
+      "description": "Previous enabled on the first page",
+      "caught": false,
+      "by": []
+    },
+    {
+      "component": "Pagination",
+      "description": "leading ellipsis never shown when pages are skipped",
+      "caught": true,
+      "by": [
+        "Shows ellipsis (...) when pages are skipped"
+      ]
+    },
+    {
+      "component": "Pagination",
+      "description": "last page button missing when the window ends early",
+      "caught": true,
+      "by": [
+        "Shows ellipsis (...) when pages are skipped",
+        "Always shows first and last page numbers"
+      ]
+    },
+    {
+      "component": "Pagination",
+      "description": "window shows 7 page numbers instead of 5",
+      "caught": true,
+      "by": [
+        "Shows maximum of 5 page numbers plus ellipsis",
+        "Page numbers centered around current page"
+      ]
+    },
+    {
+      "component": "Pagination",
+      "description": "window starts at the current page instead of centring on it",
+      "caught": true,
+      "by": [
+        "Page numbers centered around current page"
+      ]
+    }
+  ]
+}

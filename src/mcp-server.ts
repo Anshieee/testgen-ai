@@ -13,7 +13,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { spawn, spawnSync, ChildProcess } from 'child_process';
+import { spawn, ChildProcess } from 'child_process';
 import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -171,6 +171,42 @@ server.registerTool(
   }
 );
 
+
+/** spawn() as a promise, sending MCP progress notifications while it runs. */
+function runAsync(
+  cmd: string,
+  args: string[],
+  env: NodeJS.ProcessEnv,
+  extra: { _meta?: { progressToken?: string | number }; sendNotification?: (n: any) => Promise<void> }
+): Promise<{ stdout: string; stderr: string; code: number | null }> {
+  return new Promise(resolve => {
+    const child = spawn(cmd, args, { cwd: ROOT, env });
+    let stdout = '';
+    let stderr = '';
+    child.stdout?.on('data', d => (stdout += String(d)));
+    child.stderr?.on('data', d => (stderr += String(d)));
+    const token = extra?._meta?.progressToken;
+    let tick = 0;
+    const timer = setInterval(() => {
+      tick++;
+      if (token !== undefined && extra.sendNotification) {
+        extra
+          .sendNotification({
+            method: 'notifications/progress',
+            params: { progressToken: token, progress: tick, message: `running Playwright (${tick * 5}s)` }
+          })
+          .catch(() => {});
+      }
+    }, 5000);
+    const kill = setTimeout(() => child.kill('SIGTERM'), 120_000);
+    child.on('close', code => {
+      clearInterval(timer);
+      clearTimeout(kill);
+      resolve({ stdout, stderr, code });
+    });
+  });
+}
+
 server.registerTool(
   'testgen_run',
   {
@@ -179,19 +215,23 @@ server.registerTool(
       "Run a component's generated Playwright spec against the harness and summarize passed, failed and pending tests, with the first lines of each failure.",
     inputSchema: { component: z.string().describe('Component name, e.g. "Rating"') }
   },
-  async ({ component }) => {
+  async ({ component }, extra) => {
     try {
       const name = path.basename(component, '.tsx');
       const spec = path.join('tests', 'e2e', `${name}.spec.ts`);
       if (!fs.existsSync(spec)) throw new Error(`no spec yet: run testgen_generate for ${name} first`);
       if (!(await warmHarness())) throw new Error(`the harness dev server did not start at ${HARNESS_URL}`);
       const out = path.join(os.tmpdir(), `testgen-run-${name}-${Date.now()}.json`);
-      const res = spawnSync('npx', ['playwright', 'test', spec, '--reporter=json'], {
-        cwd: ROOT,
-        env: { ...process.env, PLAYWRIGHT_JSON_OUTPUT_NAME: out },
-        encoding: 'utf-8',
-        timeout: 240_000
-      });
+      // Run asynchronously: spawnSync froze the server for the whole run, so
+      // it could not answer the client, and IBM Bob timed the call out.
+      // Per-test and global caps keep the answer inside a client timeout
+      // even when tests fail slowly; progress notifications keep it alive.
+      const res = await runAsync(
+        'npx',
+        ['playwright', 'test', spec, '--reporter=json', '--workers=4', '--timeout=10000', '--global-timeout=45000', `--output=${path.join(os.tmpdir(), 'testgen-run-artifacts')}`],
+        { ...process.env, PLAYWRIGHT_JSON_OUTPUT_NAME: out },
+        extra
+      );
       if (!fs.existsSync(out)) {
         throw new Error(`playwright did not produce a report:\n${(res.stderr || res.stdout || '').slice(-1500)}`);
       }

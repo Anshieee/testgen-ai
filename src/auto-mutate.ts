@@ -272,7 +272,7 @@ export function findSuspects(
 function runSpec(root: string, testDir: string, spec: string, label: string): Map<string, 'passed' | 'failed'> {
   const out = path.join(root, 'test-results', `verify-${label}.json`);
   try {
-    execSync(`npx playwright test ${spec} --reporter=json --workers=4 --output=test-results/verify-${label}`, {
+    execSync(`npx playwright test ${spec} --reporter=json --workers=${process.env.TESTGEN_VERIFY_WORKERS ?? 2} --output=test-results/verify-${label}`, {
       cwd: root,
       stdio: 'ignore',
       env: { ...process.env, TESTGEN_TEST_DIR: testDir, PLAYWRIGHT_JSON_OUTPUT_NAME: out },
