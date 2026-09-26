@@ -14,6 +14,7 @@ import { FileUpload } from '../examples/FileUpload';
 import { Pagination } from '../examples/Pagination';
 import { Tooltip } from '../examples/Tooltip';
 import { Toggle } from '../examples/Toggle';
+import { Rating } from '../examples/Rating';
 
 const registry: Record<string, React.ComponentType<any>> = {
   Button,
@@ -27,7 +28,8 @@ const registry: Record<string, React.ComponentType<any>> = {
   FileUpload,
   Pagination,
   Tooltip,
-  Toggle
+  Toggle,
+  Rating
 };
 
 window.__calls = [];

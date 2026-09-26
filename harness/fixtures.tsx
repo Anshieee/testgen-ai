@@ -123,6 +123,13 @@ export const fixtures: Record<string, Record<string, Fixture>> = {
     default: { props: { label: 'Dark mode', onChange: spy('onChange') } },
     checked: { props: { label: 'Dark mode', checked: true, onChange: spy('onChange') } },
     disabled: { props: { label: 'Dark mode', disabled: true, onChange: spy('onChange') } }
+  },
+  Rating: {
+    default: { props: { label: 'Product rating', onChange: spy('onChange') } },
+    preselected: { props: { label: 'Product rating', value: 3, onChange: spy('onChange') } },
+    disabled: { props: { label: 'Product rating', disabled: true, onChange: spy('onChange') } },
+    readonly: { props: { label: 'Product rating', value: 4, readOnly: true } },
+    maxSeven: { props: { label: 'Product rating', max: 7, onChange: spy('onChange') } }
   }
 };
 
