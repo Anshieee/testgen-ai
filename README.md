@@ -7,7 +7,7 @@ A green test suite is not the same as a useful one. Our first version generated 
 | Layer | What it does | Who does it |
 |---|---|---|
 | **1. Generate** | Reads the component's JSX and the story's acceptance criteria. Each criterion becomes a named-rule assertion, or an honest `test.fixme()` when no rule can prove it. | TestGenAI (static analysis + 57 named rules, no LLM, deterministic) |
-| **2. Audit** | Reviews the tests against the story, flags tests that assert the wrong thing, and writes tests for the criteria TestGenAI left pending. | **IBM Bob**, via our MCP server + 🧪 Test Engineer mode |
+| **2. Audit** | Reviews the tests against the story, flags tests that assert the wrong thing, triages every surviving mutant with parallel subagents, and writes the tests that were missing. | **IBM Bob**, via our MCP server, 🧪 Test Engineer mode and parallel subagents |
 | **3. Prove** | `testgen verify` mutates the component automatically (callbacks not called, conditions inverted, guards removed, off-by-one…) and re-runs the suite. A test that never fails is **unproven**. A test whose title names a behaviour that a surviving mutant removed is a **🚩 suspect**. | TestGenAI |
 
 ---
@@ -21,9 +21,9 @@ Every number below comes from a committed report in `reports/` or from a committ
 | Suite | Tests passing | Planted bugs caught |
 |---|---|---|
 | v1 generator (`tests/e2e-baseline/`) | 63 | **3 / 28** |
-| Current generator, dev components | 138 | **27 / 28** |
-| Current generator, all components | 170 | **41 / 47** |
-| + Bob's gap tests (`tests/bob/`) | 174 | **44 / 47** |
+| Current generator, the same 28 bugs | 201 | **27 / 28** |
+| Current generator, all 47 bugs (17 components) | 201 | **41 / 47** |
+| + Bob's tests (`tests/bob/`) | 201 + 83 | **46 / 47** |
 
 Planted bugs are hand-written in `scripts/mutation-check.ts` (`npm run mutation`).
 
@@ -52,13 +52,50 @@ Here is round 4's unedited Counter suite run through `testgen verify`:
 $ TESTGEN_MAX_MUTANTS=24 npx ts-node src/cli.ts verify Counter tests/r4
    3/24 mutants killed
    🚩 2 passing test(s) claim something a surviving mutant deleted:
-      - "The increment button is disabled when the value reaches the maximum" says "maximum", but still passes with `max` removed (mutant #10, guard removed, line 41)
-      - "The decrement button is disabled when the value reaches the minimum" says "minimum", but still passes with `min` removed (mutant #8, guard removed, line 36)
+      - "The increment button is disabled when the value reaches the maximum" says "maximum", but still passes with `max` removed (mutant #8, guard removed, line 41)
+      - "The decrement button is disabled when the value reaches the minimum" says "minimum", but still passes with `min` removed (mutant #6, guard removed, line 36)
 ```
 
 Those are exactly the two tests that lied: both were green, and neither checked what its title claimed (they load the fully *disabled* counter, so the button is disabled for the wrong reason). No human had to read them.
 
-{{VERIFY_SECTION}}
+#### Every generated suite, proven, then completed by Bob
+
+`testgen verify` on all 17 generated suites (up to 20 auto-derived mutants each, 13 mutation operators). Then, in sessions 09–11, **IBM Bob ran parallel subagents** (4, 5 and 6 at a time) that read each report, classified every surviving mutant as *equivalent*, *out-of-story* or a real *gap*, and wrote tests for the gaps in `tests/bob/`; `testgen_verify` re-checked each one through MCP. Same mutants, a mutant counts as killed if either suite kills it:
+
+| Component | Generated suite | + Bob's tests | Unproven tests | 🚩 Suspects |
+|---|---|---|---|---|
+| Accordion | 6 / 9 | **9 / 9** | 3 | 0 |
+| Alert | 9 / 9 | – | 1 | 0 |
+| Button | 5 / 5 | – | 0 | 0 |
+| CharTextarea | 13 / 20 | **14 / 20** | 1 | 1 |
+| Counter | 11 / 20 | **12 / 20** | 1 | 1 |
+| DataTable | 17 / 20 | **20 / 20** | 2 | 1 |
+| Dropdown | 14 / 18 | **17 / 18** | 2 | 1 |
+| FileUpload | 16 / 20 | **20 / 20** | 2 | 0 |
+| LoginForm | 15 / 16 | **16 / 16** | 1 | 0 |
+| Modal | 13 / 13 | – | 2 | 0 |
+| Pagination | 12 / 20 | **18 / 20** | 5 | 0 |
+| Rating | 11 / 20 | **15 / 20** | 2 | 1 |
+| SearchBox | 19 / 20 | **20 / 20** | 2 | 0 |
+| Stepper | 14 / 20 | **18 / 20** | 5 | 0 |
+| Tabs | 8 / 10 | **10 / 10** | 8 | 1 |
+| Toggle | 6 / 8 | **7 / 8** | 0 | 0 |
+| Tooltip | 9 / 11 | **11 / 11** | 0 | 0 |
+| **All 17** | **198 / 259** (76%) | **234 / 259** (90%) | 37 | 6 |
+
+Of the 25 mutants that still survive, 13 change only CSS classes that no acceptance criterion mentions, and 8 remove guards that other code already enforces (for example the Counter's bounds, now guarded three times after Bob's clamp fix). 4 remain open: two off-by-one comparisons in Stepper, a Pagination prop default and a Dropdown state reset. For each out-of-story behaviour Bob wrote the acceptance criterion it would add (`bob_sessions/11-mutant-triage-remaining.md`), so the triage doubles as a review of the stories themselves.
+
+#### Who checks the lie detector? Bob does.
+
+In session 10 a separate Bob subagent independently audited every suspect the detector had raised (`bob_sessions/10-triage-and-lie-detector-audit.md`):
+
+| Verdict | Count | |
+|---|---|---|
+| **Real**: the test does not check what its title claims | 3 | both round-4 boundary tests, and a Dropdown filter test that is tautological: with the option labels removed it searches for `""` and still passes |
+| **False alarm**: the title word matched, the mutant changed something else | 6 | e.g. "aria-**label**" vs a visible `{label}` span |
+| **Redundant**: the mutant cannot change behaviour | 1 | Counter's triple-guarded bounds |
+
+Two of the false alarms came from a changed prop *default* that the test's fixture overrides anyway; Bob pointed this out and the detector now ignores such mutants. Every real finding is still flagged. We publish the false alarms because a lie detector you can't audit is just another thing to trust.
 
 ### 4. Bob fills the gaps
 
@@ -86,7 +123,7 @@ The counter went 9 → 12 past its maximum. In `bob_sessions/07`, Bob confirmed 
 
 ## Built with IBM Bob
 
-Bob is part of the build loop, not a single prompt. Every session is exported in [`bob_sessions/`](bob_sessions/) with its consumption screenshot.
+Bob is part of the build loop, not a single prompt: it wrote the blind-round components, audited the generator, fixed a real bug, triaged every surviving mutant with parallel subagents, and audited our own lie detector. Every session is exported in [`bob_sessions/`](bob_sessions/) with its consumption screenshot.
 
 | # | Session | What Bob did | Bobcoins |
 |---|---|---|---|
@@ -98,7 +135,10 @@ Bob is part of the build loop, not a single prompt. Every session is exported in
 | 06 | Pagination gap tests | Wrote tests for the 4 pending criteria; they caught 4/4 | 0.650 |
 | 07 | Counter bug fix | A generated test caught a real bug in round 4's Counter (9 → 12 past max 10); Bob fixed the component | 0.198 |
 | 08 | SearchBox (blind R6) | Wrote an unseen component + story, generated and ran the spec via MCP, audited it: found all 5 flawed tests | 0.495 |
-| | **Total** | | **≈ 6.1 of 40** |
+| 09 | Mutant triage ×4, **parallel subagents** | 4 subagents (Counter, Rating, Pagination, Dropdown) classified every surviving mutant and wrote gap tests; the parent verified each via MCP and tightened its own weak test | 6.11 |
+| 10 | Triage ×4 + **lie-detector audit**, 5 parallel subagents | DataTable, FileUpload, Stepper, Tooltip; a 5th subagent audited all 10 suspects: 3 real, 6 false alarms, 1 redundant, and exposed a detector blind spot we then fixed | 8.53 |
+| 11 | Triage ×6, **6 parallel subagents** | Tabs, SearchBox, CharTextarea, Accordion, LoginForm, Toggle; 55 tests, all green, every gap mutant killed | 15.70 |
+| | **Total** | 11 sessions · 83 Bob-written tests · mutants killed 76% → 90% | **≈ 36.5 of 40** |
 
 The Bob integration is in `.bob/`:
 

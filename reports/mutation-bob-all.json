@@ -1,6 +1,6 @@
 {
   "testDir": "tests/bob",
-  "caught": 9,
+  "caught": 15,
   "total": 47,
   "results": [
     {
@@ -12,8 +12,11 @@
     {
       "component": "Accordion",
       "description": "onItemToggle never called",
-      "caught": false,
-      "by": []
+      "caught": true,
+      "by": [
+        "onItemToggle is called with the toggled item id",
+        "onItemToggle is called with the correct id for a different item"
+      ]
     },
     {
       "component": "Accordion",
@@ -98,20 +101,26 @@
     {
       "component": "LoginForm",
       "description": "required-field validation removed",
-      "caught": false,
-      "by": []
+      "caught": true,
+      "by": [
+        "Form shows \"Email and password are required\" when submitted with empty fields"
+      ]
     },
     {
       "component": "LoginForm",
       "description": "onSubmit arguments swapped",
-      "caught": false,
-      "by": []
+      "caught": true,
+      "by": [
+        "Form calls onSubmit with the typed email and password"
+      ]
     },
     {
       "component": "LoginForm",
       "description": "inputs stay enabled while loading",
-      "caught": false,
-      "by": []
+      "caught": true,
+      "by": [
+        "Email input is disabled when isLoading is true"
+      ]
     },
     {
       "component": "Modal",
@@ -213,14 +222,21 @@
     {
       "component": "Toggle",
       "description": "onChange never called",
-      "caught": false,
-      "by": []
+      "caught": true,
+      "by": [
+        "onChange is called with `true` when toggling from off to on",
+        "onChange is called with `false` when toggling from on to off"
+      ]
     },
     {
       "component": "Toggle",
       "description": "state text inverted (shows On when off)",
-      "caught": false,
-      "by": []
+      "caught": true,
+      "by": [
+        "Clicking the toggle flips the state text from Off to On",
+        "Clicking the toggle twice returns the state text to Off",
+        "onChange is called with `false` when toggling from on to off"
+      ]
     },
     {
       "component": "Toggle",

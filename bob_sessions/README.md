@@ -12,7 +12,10 @@ Every Bob task in this project, exported from Bob IDE as markdown, with a screen
 | 06 | [Pagination gap tests](06-bob-fills-pagination-gaps.md) | Wrote tests for the 4 criteria TestGenAI left pending; 4 layout bugs were planted beforehand | Bob's tests caught 4/4 layout bugs (generated: 1/4); together 6/6 | 0.650 |
 | 07 | [Bob fixes the Counter bug](07-bob-fixes-counter-bug.md) | A generated test (rule `numeric-clamp`) failed on round 4's Counter: 9 → 12 with max 10. Bob confirmed the failure, fixed `examples/Counter.tsx` only, and re-ran the spec | 2-line clamp; 10/10 tests pass | 0.198 |
 | 08 | [SearchBox](08-heldout-searchbox.md) | Blind round 6 in Test Engineer mode: wrote an unseen component + story, generated and ran the spec through MCP, audited it | Found all 5 flawed tests (all failing, none green); traced each to the tool | 0.495 |
-| | | | **Total** | **≈ 6.1 of 40** |
+| 09 | [Mutant triage, 4 parallel subagents](09-bob-subagents-mutant-triage.md) · [Bob's report](09-mutant-triage.md) | Agent mode: 4 subagents (Counter, Rating, Pagination, Dropdown) classified every mutant `testgen verify` could not kill as EQUIVALENT / OUT-OF-STORY / GAP and wrote gap tests; the parent verified each component through MCP | Pagination 12 → 18/20, Rating 11 → 15/20, Dropdown 14 → 17/18, Counter 11 → 12/20 | 6.11 |
+| 10 | [Triage + lie-detector audit, 5 parallel subagents](10-bob-subagents-lie-detector-audit.md) · [Bob's report](10-triage-and-lie-detector-audit.md) | 4 subagents triaged DataTable, FileUpload, Stepper, Tooltip; a 5th audited all 10 lie-detector suspects | DataTable 17 → 20/20, FileUpload 16 → 20/20, Stepper 14 → 18/20, Tooltip 9 → 11/11; audit: 3 real, 6 false alarms, 1 redundant | 8.53 |
+| 11 | [Triage, 6 parallel subagents](11-bob-subagents-remaining-triage.md) · [Bob's report](11-mutant-triage-remaining.md) | Tabs, SearchBox, CharTextarea, Accordion, LoginForm, Toggle | Accordion 6 → 9/9, LoginForm 15 → 16/16, SearchBox 19 → 20/20, Tabs 8 → 10/10, Toggle 6 → 7/8, CharTextarea 13 → 14/20 | 15.70 |
+| | | | **Total** | **≈ 36.5 of 40** |
 
 ## How the blind rounds were kept honest
 
@@ -23,4 +26,6 @@ Every Bob task in this project, exported from Bob IDE as markdown, with a screen
 
 In round 6, Bob's MCP server turned out to have been started before the freeze and served older rules; `reports/heldout.json` records the round both as run and as regenerated with the frozen tag. The server now reloads the rules on every call.
 
-Sessions 06 and 07 used Agent mode, because Bob's job there was to write tests in `tests/bob/` (06) or run a test command before fixing a component (07).
+Sessions 06, 07 and 09–11 used Agent mode, because Bob's job there was to write tests in `tests/bob/`, run commands, or start subagents, which Test Engineer mode deliberately forbids.
+
+In session 11, some subagents began backing up and hand-mutating files in `examples/` to test their own tests. We stopped them mid-session ("mutation testing is done only by the testgen_verify tool"), checked that `examples/` was identical to git, and moved their stray backup files out of the repository. The mutation numbers above come only from `testgen_verify`.
