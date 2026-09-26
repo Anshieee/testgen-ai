@@ -1947,6 +1947,20 @@ rule('conditional-class', ctx => {
   return null;
 });
 
+// --- callback polarity -------------------------------------------------------------
+
+/** "does not fire onChange", "doesn't call", "never triggers", "without calling" */
+const NEGATED_CALLBACK = /\b(not|never)\s+(be\s+)?(call|fire|trigger|invoke|emit)(s|d|ed|ing)?\b|n't\s+(call|fire|trigger|invoke|emit)|without\s+(call|fir|trigger|invok)/;
+
+function negatesCallback(ctx: Ctx): boolean {
+  return NEGATED_CALLBACK.test(ctx.c);
+}
+
+/** The variant passes a recording spy for this callback, so "not called" can fail. */
+function variantSpies(ctx: Ctx, variant: string, cb: string): boolean {
+  return variants(ctx).find(v => v.name === variant)?.props[cb] === 'spy';
+}
+
 // --- disabled controls --------------------------------------------------------------
 rule('prevent-when-disabled', ctx => {
   if (!has(ctx, /disabled/) || !has(ctx, /prevent|n't (call|trigger|fire)|not (call|trigger|fire)|no .*callback/)) return null;
@@ -2172,8 +2186,7 @@ rule('callback', ctx => {
   const named = mentionedCallbacks(ctx);
   if (!named.length && !(has(ctx, /callback|handler/) && ctx.a.callbacks.length === 1)) return null;
   const cb = named[0] ?? ctx.a.callbacks[0].name;
-  const negative = has(ctx, /not (called|fired|triggered)|n't (call|fire|trigger)|without/);
-  if (negative) return null;
+  if (negatesCallback(ctx) || has(ctx, /without/)) return null;
   const firing = ctx.els.filter(e => addressable(e) && firesOf(e).includes(cb) && (e.events.onClick || e.events.onChange));
   if (!firing.length) return null;
   const rest = new Set([...ctx.w].filter(w => !splitWords(cb).map(canon).includes(w)));
@@ -2219,6 +2232,44 @@ rules.sort((x, y) => ORDER.indexOf(x[0]) - ORDER.indexOf(y[0]));
  * Returns null when no rule can produce an assertion of the specific claim.
  * The caller MUST then emit test.fixme() rather than an empty test body.
  */
+// Registered last: a fallback for blocking props the specific rules do not cover.
+// A boolean prop that makes the handler bail out: if (readOnly || disabled) return;
+rule('prevent-when-blocked', ctx => {
+  if (!negatesCallback(ctx) && !has(ctx, /cannot be (clicked|changed|selected|edited)|prevent/)) return null;
+  const blockers = mentionedProps(ctx).filter(p => {
+    const def = ctx.a.props.find(x => x.name === p);
+    return def && /boolean/.test(def.type) && new RegExp(`if\\s*\\([^)]*\\b${reEsc(p)}\\b[^)]*\\)\\s*return\\b`).test(ctx.a.source);
+  });
+  if (blockers.length !== 1) return null;
+  const blocker = blockers[0];
+  const cb = mentionedCallbacks(ctx)[0] ?? (ctx.a.callbacks.length === 1 ? ctx.a.callbacks[0].name : null);
+  if (!cb) return null;
+  const variant = variantWith(ctx, blocker, v => v === 'true');
+  // Without a recording spy in that variant, "not called" could never fail.
+  if (!variant || !variantSpies(ctx, variant, cb)) return null;
+  const target = ctx.els.find(e => addressable(e) && firesOf(e).includes(cb) && e.events.onClick);
+  if (!target) return null;
+  const pre = reveal(ctx, target);
+  if (pre === null) return null;
+  const t = isDyn(target) ? `${loc(ctx, target, 'all')}.first()` : loc(ctx, target);
+  return { variant, lines: [...pre, `await ${t}.click({ force: true });`, calledLine(cb, true)] };
+});
+
+/**
+ * Safety net over every rule: a test must never assert the opposite of what
+ * the criterion says about a callback, and a "was not called" assertion must
+ * be able to fail (the variant has to record that callback).
+ */
+function polarityOk(ctx: Ctx, out: NonNullable<Out>): boolean {
+  const body = out.lines.join('\n');
+  const positive = [...body.matchAll(/callNames\(page\)\)\.toContain\('(\w+)'\)/g)].map(m => m[1]);
+  const negative = [...body.matchAll(/callNames\(page\)\)\.not\.toContain\('(\w+)'\)/g)].map(m => m[1]);
+  const named = mentionedCallbacks(ctx);
+  if (negatesCallback(ctx) && positive.some(cb => !named.length || named.includes(cb))) return false;
+  if (negative.some(cb => !variantSpies(ctx, out.variant, cb))) return false;
+  return true;
+}
+
 export function synthesize(analysis: ComponentAnalysis, criterion: string): SynthesizedAssertion | null {
   const fx = readFixtures()[analysis.name] ?? { variants: [], controlled: [] };
   const ctx: Ctx = {
@@ -2236,6 +2287,7 @@ export function synthesize(analysis: ComponentAnalysis, criterion: string): Synt
     const out = fn(ctx);
     if (!out || !out.lines.length) continue;
     if (!variantExists(ctx, out.variant) && out.variant !== 'default') continue;
+    if (!polarityOk(ctx, out)) continue;
     return {
       rule: name,
       variant: out.variant,
