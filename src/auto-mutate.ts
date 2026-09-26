@@ -30,6 +30,8 @@ export interface Mutant {
   replacement: string;
   /** Identifiers the mutant removes or changes, e.g. ["atMax"] for `disabled || atMax` -> `disabled`. */
   touched: string[];
+  /** Identifiers in the mutated expression: what a test that kills it depends on. */
+  affected: string[];
 }
 
 /** A passing test whose title claims something that a surviving mutant deleted. */
@@ -45,7 +47,7 @@ export interface Suspect {
 export interface VerifyResult {
   component: string;
   spec: string;
-  mutants: (Omit<Mutant, 'start' | 'end' | 'replacement' | 'touched'> & { killed: boolean; killedBy: string[] })[];
+  mutants: (Omit<Mutant, 'start' | 'end' | 'replacement' | 'touched' | 'affected'> & { killed: boolean; killedBy: string[] })[];
   tests: { title: string; baseline: 'passed' | 'failed'; kills: number }[];
   score: { killed: number; total: number };
   unproven: string[];
@@ -88,7 +90,7 @@ function lineOf(src: string, idx: number): number {
 export function deriveMutants(src: string, max = 30): Mutant[] {
   const out: Mutant[] = [];
   const seen = new Set<string>();
-  const add = (op: string, start: number, end: number, replacement: string) => {
+  const add = (op: string, start: number, end: number, replacement: string, ctx?: [number, number]) => {
     const key = `${start}:${end}:${replacement}`;
     if (seen.has(key) || src.slice(start, end) === replacement) return;
     seen.add(key);
@@ -98,11 +100,41 @@ export function deriveMutants(src: string, max = 30): Mutant[] {
     const after = (src.slice(lineStart, start) + replacement + src.slice(end, lineEnd)).trim();
     // What the mutant takes away: identifiers present before but not after,
     // plus the name being assigned when a number changes (max = 10 -> 11).
-    const ids = (x: string) => new Set(x.match(/[A-Za-z_]\w*/g) ?? []);
+    // Identifiers only: words inside string literals ('Multiple files not
+    // allowed') are text, not code, and must not count as removed code.
+    const code = (x: string) => {
+      // Keep code, blank out string text; inside `...` keep only ${...} parts.
+      let o = '';
+      for (let i = 0; i < x.length; i++) {
+        const c = x[i];
+        if (c === "'" || c === '"') {
+          for (i++; i < x.length && x[i] !== c; i++) if (x[i] === '\\') i++;
+          o += ' ';
+        } else if (c === '`') {
+          for (i++; i < x.length && x[i] !== '`'; i++) {
+            if (x[i] === '\\') i++;
+            else if (x[i] === '$' && x[i + 1] === '{') {
+              let d = 0;
+              for (i++; i < x.length; i++) {
+                if (x[i] === '{') d++;
+                else if (x[i] === '}' && --d === 0) break;
+                else o += x[i];
+              }
+              o += ' ';
+            }
+          }
+        } else o += c;
+      }
+      return o;
+    };
+    const ids = (x: string) => new Set(code(x).match(/[A-Za-z_]\w*/g) ?? []);
     const gone = [...ids(src.slice(start, end))].filter(x => !ids(replacement).has(x));
     const assigned = op === 'number changed' ? [src.slice(lineStart, start).match(/(\w+)\s*=\s*$/)?.[1] ?? ''] : [];
     const touched = [...gone, ...assigned].filter(x => x && !/^(true|false|null|undefined|as|any|const|let|return|if)$/.test(x));
-    out.push({ id: out.length + 1, op, line: lineOf(src, start), before, after, start, end, replacement, touched });
+    const affected = [...ids(src.slice(ctx ? ctx[0] : start, ctx ? ctx[1] : end)), ...assigned].filter(
+      x => x && !/^(true|false|null|undefined|as|any|const|let|return|if)$/.test(x)
+    );
+    out.push({ id: out.length + 1, op, line: lineOf(src, start), before, after, start, end, replacement, touched, affected });
   };
 
   // Where the component body starts: skip interfaces and imports.
@@ -136,7 +168,7 @@ export function deriveMutants(src: string, max = 30): Mutant[] {
   while ((m = toggle.exec(src)) !== null) {
     if (m.index < bodyStart) continue;
     const bang = m.index + m[0].indexOf('!');
-    add('toggle does not invert', bang, bang + 1, '');
+    add('toggle does not invert', bang, bang + 1, '', [m.index, m.index + m[0].length]);
   }
 
   // 5. conditional rendering inverted: {cond && (  /  {cond && <
@@ -188,7 +220,7 @@ export function deriveMutants(src: string, max = 30): Mutant[] {
     const line = src.slice(lineStart, src.indexOf('\n', m.index));
     if (!/(const|let|if|return|&&|\?|=>)/.test(line) || /<\/?[A-Za-z]/.test(line.slice(0, m.index - lineStart + 1))) continue;
     const opStart = m.index + m[0].indexOf(m[2], m[1].length);
-    add('comparison off by one', opStart, opStart + m[2].length, flip[m[2]]);
+    add('comparison off by one', opStart, opStart + m[2].length, flip[m[2]], [m.index, m.index + m[0].length]);
   }
 
   // 10. numeric constants and defaults nudged: = 5 / max = 5,
@@ -294,7 +326,10 @@ export function findSuspects(
     const proven = new Set(
       results
         .filter(r => r.killedBy?.includes(t))
-        .flatMap(r => mutants.find(x => x.id === r.id)?.touched ?? [])
+        .flatMap(r => {
+          const mm = mutants.find(x => x.id === r.id);
+          return [...(mm?.touched ?? []), ...(mm?.affected ?? [])];
+        })
         .flatMap(id => [id, concept(id)])
         .filter(Boolean)
     );
