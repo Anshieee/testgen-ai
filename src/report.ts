@@ -153,6 +153,7 @@ export function buildReport(opts: ReportOptions): { html: string; summary: Recor
     bugsCaught: bugs.filter(b => b.caught).length,
     verifyKilled: 0,
     verifyTotal: 0,
+    unionKilled: 0,
     unproven: 0,
     suspects: 0
   };
@@ -230,13 +231,27 @@ export function buildReport(opts: ReportOptions): { html: string; summary: Recor
     : '';
 
   const opLabel = (m: VerifyReport['mutants'][number]) => `${esc(m.op)} <span class="muted">· line ${m.line}</span>`;
+  // Bob's gap tests are verified against the same mutants (same source,
+  // same budget); a mutant counts as caught if either suite kills it.
+  const bobFor = new Map(verifies.filter(v => v.spec.startsWith('tests/bob/')).map(v => [v.component, v]));
+  const withBob = (v: VerifyReport): number | null => {
+    const b = bobFor.get(v.component);
+    if (!b || !v.spec.startsWith(`${opts.specDir}/`)) return null;
+    if (b.mutants.length !== v.mutants.length || b.mutants.some((m, i) => m.after !== v.mutants[i].after)) return null;
+    return v.mutants.filter((m, i) => m.killed || b.mutants[i].killed).length;
+  };
+  let unionKilled = 0;
+  for (const v of ownVerifies) unionKilled += withBob(v) ?? v.score.killed;
+  summary.unionKilled = unionKilled;
   const verifyRows = verifies
+    .filter(v => !v.spec.startsWith('tests/bob/'))
     .map(v => {
+      const wb = withBob(v);
       const sus = v.suspects ?? [];
       const susTests = [...new Set(sus.map(x => x.test))];
-      return `<tr><td><b>${esc(v.component)}</b><div class="muted small"><code>${esc(v.spec)}</code></div></td><td class="num">${v.score.killed} / ${v.score.total}</td><td class="num">${v.unproven.length}</td><td class="num ${susTests.length ? 'warn' : ''}">${susTests.length ? '🚩 ' + susTests.length : '0'}</td></tr>${
+      return `<tr><td><b>${esc(v.component)}</b><div class="muted small"><code>${esc(v.spec)}</code></div></td><td class="num">${v.score.killed} / ${v.score.total}</td><td class="num">${wb === null ? '<span class="muted">–</span>' : `<span class="${wb > v.score.killed ? 'good' : ''}">${wb} / ${v.score.total}</span>`}</td><td class="num">${v.unproven.length}</td><td class="num ${susTests.length ? 'warn' : ''}">${susTests.length ? '🚩 ' + susTests.length : '0'}</td></tr>${
         susTests.length
-          ? `<tr class="sub"><td colspan="4">${sus
+          ? `<tr class="sub"><td colspan="5">${sus
               .filter((x, i) => sus.findIndex(y => y.test === x.test) === i)
               .map(
                 x =>
@@ -250,7 +265,7 @@ export function buildReport(opts: ReportOptions): { html: string; summary: Recor
   const verifySection = verifies.length
     ? `<h2>Prove it: <code>testgen verify</code></h2>
 <p class="lede">No hand-planted bugs here. <code>verify</code> derives mutants from each component's source (callback not called, condition inverted, guard removed, off by one…), re-runs the suite against each one, and reports tests that never fail (<b>unproven</b>) and tests whose title names something a surviving mutant deleted (<b>🚩 suspect</b>). A surviving mutant can be equivalent, so a low score is a prompt to look, not a verdict.</p>
-<div class="card"><table><thead><tr><th>Suite</th><th>Mutants killed</th><th>Unproven tests</th><th>Suspects</th></tr></thead><tbody>${verifyRows}</tbody></table></div>`
+<div class="card"><table><thead><tr><th>Suite</th><th>Mutants killed</th><th>+ Bob's tests</th><th>Unproven tests</th><th>Suspects</th></tr></thead><tbody>${verifyRows}</tbody></table></div>`
     : '';
 
   const gapSection =
@@ -288,7 +303,7 @@ h1{font-size:28px;margin:0 0 4px;letter-spacing:-.01em}
 .lede{color:var(--muted);margin:0 0 24px;max-width:720px}
 h2{font-size:18px;margin:36px 0 12px}
 h4{margin:16px 0 8px;font-size:14px}
-.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:12px}
 .tile{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
 .tile-label{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em}
 .tile-value{font-size:28px;font-weight:650;margin-top:2px;font-variant-numeric:tabular-nums}
@@ -340,6 +355,7 @@ ${tile('Asserted', String(summary.asserted), `${pct(summary.asserted, summary.cr
 ${tile('Passing', `${summary.passed}`, summary.failed ? `${summary.failed} failed` : '0 failed')}
 ${tile('Bugs caught', `${summary.bugsCaught}/${summary.bugsPlanted}`, 'planted, one at a time')}
 ${summary.verifyTotal ? tile('Mutants killed', `${summary.verifyKilled}/${summary.verifyTotal}`, `${summary.unproven} unproven · ${summary.suspects} suspect`) : ''}
+${summary.verifyTotal && summary.unionKilled > summary.verifyKilled ? tile('+ Bob\'s tests', `${summary.unionKilled}/${summary.verifyTotal}`, 'same mutants, either suite') : ''}
 </div>
 
 ${greenSection}
