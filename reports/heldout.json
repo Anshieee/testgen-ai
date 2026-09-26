@@ -1,0 +1,32 @@
+[
+  {
+    "round": "1",
+    "component": "Toggle",
+    "session": "bob_sessions/01-bob-builds-toggle-component.md",
+    "criteria": 10,
+    "correct": 3,
+    "pending": 7,
+    "wrong": 0,
+    "note": "Rules untouched before Bob's run. Gaps: text that flips with state, aria-checked, named classes. Now 10/10."
+  },
+  {
+    "round": "2",
+    "component": "Rating",
+    "session": "bob_sessions/02-heldout-rating-component.md",
+    "criteria": 12,
+    "correct": 4,
+    "pending": 7,
+    "wrong": 1,
+    "note": "Frozen at heldout-freeze. Bob caught a test asserting the opposite of its criterion; fixed for every rule by a polarity safety net. Now 10/12."
+  },
+  {
+    "round": "3",
+    "component": "Alert",
+    "session": "bob_sessions/03-heldout-alert-via-mcp.md",
+    "criteria": 11,
+    "correct": 1,
+    "pending": 7,
+    "wrong": 3,
+    "note": "Frozen at heldout-freeze-2; Bob used TestGenAI through MCP. 3 tests targeted an element only rendered under a prop. Fixed generically. Now 11/11."
+  }
+]

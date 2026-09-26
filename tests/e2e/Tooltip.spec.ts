@@ -17,9 +17,10 @@ test.describe('Tooltip', () => {
 
   // derived by rule: disclosure
   test('Tooltip appears on mouse enter after delay', async ({ page }) => {
-    await page.clock.install();
+    await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
     await page.goto('/?component=Tooltip&variant=delayed');
     await expect(page.locator('[data-testid="harness-root"]')).toBeAttached();
+    await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
     await page.locator('[data-testid="tooltip-wrapper"]').hover();
     // delay=600ms on a fake clock: hidden at 500ms (past the 200ms default, so the prop is honoured), shown after 600ms
     await page.clock.runFor(500);
@@ -77,9 +78,10 @@ test.describe('Tooltip', () => {
 
   // derived by rule: disclosure
   test('Delay can be customized via delay prop', async ({ page }) => {
-    await page.clock.install();
+    await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
     await page.goto('/?component=Tooltip&variant=delayed');
     await expect(page.locator('[data-testid="harness-root"]')).toBeAttached();
+    await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
     await page.locator('[data-testid="tooltip-wrapper"]').hover();
     // delay=600ms on a fake clock: hidden at 500ms (past the 200ms default, so the prop is honoured), shown after 600ms
     await page.clock.runFor(500);

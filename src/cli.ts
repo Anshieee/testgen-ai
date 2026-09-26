@@ -3,6 +3,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { TestGenerator } from './test-generator';
+import { writeReport } from './report';
 
 const args = process.argv.slice(2);
 
@@ -20,6 +21,8 @@ async function main() {
     await handleGenerate();
   } else if (command === 'batch') {
     await handleBatch();
+  } else if (command === 'report') {
+    handleReport();
   } else if (command === 'version' || command === '-v') {
     const pkg = JSON.parse(fs.readFileSync(path.join(__dirname, '../package.json'), 'utf-8'));
     console.log(`TestGenAI v${pkg.version}`);
@@ -102,6 +105,23 @@ async function handleBatch() {
   }
 }
 
+function handleReport() {
+  const out = args[1] || 'reports/index.html';
+  const summary = writeReport({
+    specDir: 'tests/e2e',
+    resultsPath: 'reports/results.json',
+    mutationPath: 'reports/mutation-generated.json',
+    heldoutPath: 'reports/heldout.json',
+    out
+  });
+  console.log(`📊 Report: ${path.resolve(out)}`);
+  console.log(
+    `   ${summary.components} components · ${summary.criteria} criteria · ${summary.asserted} asserted · ` +
+      `${summary.passed} passed · ${summary.failed} failed · ${summary.pending} pending · ` +
+      `${summary.bugsCaught}/${summary.bugsPlanted} planted bugs caught\n`
+  );
+}
+
 function showHelp() {
   console.log(`
 Usage: testgen <command> [options]
@@ -109,6 +129,7 @@ Usage: testgen <command> [options]
 Commands:
   generate <component> <story> [output]   Generate tests for a single component
   batch [components] [stories] [output]   Generate tests in batch mode
+  report [out.html]                        HTML report: criteria, rules, results, bugs caught
   version, -v                              Show version
   help, -h                                 Show this help
 

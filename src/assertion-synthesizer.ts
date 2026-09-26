@@ -380,6 +380,26 @@ function firesOf(el: JsxElement): string[] {
   return [...new Set(Object.values(el.events).flatMap(e => e.callbacks))];
 }
 
+/**
+ * True unless the element's `disabled` attribute depends on something other
+ * than props (component state, derived locals like atMin), in which case we
+ * cannot know it is clickable in that fixture and must not assume so.
+ */
+function enabledInVariant(ctx: Ctx, el: JsxElement, variant: string): boolean {
+  const raw = el.attrs.disabled;
+  if (raw === undefined || isLiteralAttr(raw)) return true;
+  const expr = attrInner(raw).replace(/^\{|\}$/g, '');
+  const ids = [...new Set(expr.match(/[A-Za-z_$][\w$]*/g) ?? [])].filter(x => !/^(true|false|null|undefined)$/.test(x));
+  const props = variants(ctx).find(x => x.name === variant)?.props ?? {};
+  const aliases = ctx.a.jsx.propAliases ?? {};
+  return ids.every(id => {
+    const prop = aliases[id] ?? id;
+    if (!propNames(ctx).includes(prop)) return false; // state or a local: unknown
+    const v = props[prop] ?? ctx.a.jsx.propDefaults[prop];
+    return v === undefined || v === 'false';
+  });
+}
+
 function cbParamIsPrimitive(p: PropDefinition | undefined): boolean {
   if (!p) return false;
   const m = p.type.match(/^\s*\(\s*\w+\s*\??\s*:\s*([\w\[\]]+)/);
@@ -1544,8 +1564,12 @@ rule('disclosure', ctx => {
       const early = delayed.d - 100;
       return {
         variant: delayed.v,
-        before: [`await page.clock.install();`],
+        // install() alone lets fake time keep flowing with real time, so a slow
+        // hover under load could let the delay elapse before the first check.
+        // Pausing makes only runFor() advance time: deterministic.
+        before: [`await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });`],
         lines: [
+          `await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));`,
           `await ${t()}.hover();`,
           `// delay=${delayed.d}ms on a fake clock: hidden at ${early}ms${!isNaN(dflt) && dflt < early ? ` (past the ${dflt}ms default, so the prop is honoured)` : ''}, shown after ${delayed.d}ms`,
           `await page.clock.runFor(${early});`,
@@ -2218,6 +2242,21 @@ rule('prevent-when-disabled', ctx => {
   };
 });
 
+/** Text after "when / while / after / once / if / until": the criterion's precondition. */
+function precondition(ctx: Ctx): string {
+  return ctx.c.match(/\b(?:when|while|after|once|if|until)\b(.*)$/)?.[1]?.trim() ?? '';
+}
+
+/** No precondition, or the precondition itself is what the variant sets up. */
+function preconditionNamesVariant(ctx: Ctx, variant: string): boolean {
+  const pre = precondition(ctx);
+  if (!pre) return true;
+  const v = canon(variant);
+  const props = variants(ctx).find(x => x.name === variant)?.props ?? {};
+  const set = Object.keys(props).filter(k => props[k] !== 'spy');
+  return words(pre).some(w => w === v || set.some(k => words(k).includes(w)));
+}
+
 rule('is-disabled', ctx => {
   const cannotClick = /cannot be (clicked|pressed|activated|toggled|selected|changed)/;
   if (!has(ctx, /\bdisabled\b/) || has(ctx, /prevent|can't|styl|future|current/)) return null;
@@ -2228,6 +2267,10 @@ rule('is-disabled', ctx => {
   let variant = variantByWord(ctx);
   if (!variant && has(ctx, /disabled (prop|state)|when disabled/)) variant = variantWith(ctx, 'disabled', v => v === 'true');
   variant = variant ?? 'default';
+  // "X is disabled when the value reaches the maximum": a fixture chosen for
+  // the word "disabled" in the claim does not establish that condition, and
+  // would pass while proving nothing about it. Unknown precondition: pending.
+  if (variant !== 'default' && !preconditionNamesVariant(ctx, variant)) return null;
   const lines = [`await expect(${loc(ctx, el)}).toBeDisabled();`];
   if (has(ctx, cannotClick)) {
     // A forced click on the disabled control must change nothing observable.
@@ -2433,7 +2476,11 @@ rule('callback', ctx => {
   const firing = ctx.els.filter(e => addressable(e) && firesOf(e).includes(cb) && (e.events.onClick || e.events.onChange));
   if (!firing.length) return null;
   const rest = new Set([...ctx.w].filter(w => !splitWords(cb).map(canon).includes(w)));
+  for (const w of [...rest]) if (/ing$/.test(w) && w.length > 5) rest.add(w.slice(0, -3));
   const target = best(ctx, firing, 1, rest) ?? firing.find(e => !e.attrs.disabled) ?? firing[0];
+  // A single control must be provably enabled in the fixture; for a list,
+  // the :not([disabled]) selector below already picks an enabled member.
+  if (!isDyn(target) && !enabledInVariant(ctx, target, 'default')) return null;
   const pre = reveal(ctx, target);
   if (pre === null) return null;
 

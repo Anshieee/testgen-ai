@@ -19,7 +19,9 @@
     "mutation": "ts-node scripts/mutation-check.ts tests/e2e generated",
     "results": "ts-node scripts/summarize-results.ts",
     "mcp": "ts-node --transpile-only src/mcp-server.ts",
-    "mcp:smoke": "ts-node --transpile-only scripts/mcp-smoke.ts"
+    "mcp:smoke": "ts-node --transpile-only scripts/mcp-smoke.ts",
+    "test:report": "PLAYWRIGHT_JSON_OUTPUT_NAME=reports/results.json playwright test --reporter=list,json",
+    "report": "ts-node src/cli.ts report"
   },
   "keywords": [
     "testing",
