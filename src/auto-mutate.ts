@@ -275,9 +275,15 @@ export function findSuspects(
   const AFFIX = new Set(['set', 'handle', 'has', 'get', 'should']);
   const split = (x: string) => x.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z]+/).filter(w => w.length >= 3);
   const compWords = new Set(split(component));
+  // A word in most of the suite's titles ("item" in an Accordion suite) is
+  // the component's vocabulary, not a specific claim: it is no evidence.
+  const stem = (w: string) => w.replace(/s$/, '');
+  const df = new Map<string, number>();
+  for (const t of green) for (const w of new Set(split(t).map(stem))) df.set(w, (df.get(w) ?? 0) + 1);
+  const common = (w: string) => (df.get(stem(w)) ?? 0) > Math.max(2, 0.4 * green.length);
   const suspects: Suspect[] = [];
   for (const t of green) {
-    const words = split(t).filter(w => !STOP.has(w) && !compWords.has(w));
+    const words = split(t).filter(w => !STOP.has(w) && !compWords.has(w) && !common(w));
     // Identifiers this test has already shown it checks: it killed a mutant
     // that removed them. A surviving mutant of the same identifier elsewhere
     // (another handler, another branch) is a coverage gap, not a lie.
@@ -365,6 +371,13 @@ export function verify(opts: {
 
   const kills = new Map<string, number>(green.map(t => [t, 0]));
   const results: VerifyResult['mutants'] = [];
+  // A killed or interrupted run must never leave a mutant in the source.
+  const restore = (sig: NodeJS.Signals) => {
+    fs.writeFileSync(file, original);
+    process.exit(sig === 'SIGINT' ? 130 : 143);
+  };
+  const signals: NodeJS.Signals[] = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+  signals.forEach(s => process.once(s, restore));
   try {
     for (const m of mutants) {
       fs.writeFileSync(file, original.slice(0, m.start) + m.replacement + original.slice(m.end));
@@ -376,6 +389,7 @@ export function verify(opts: {
     }
   } finally {
     fs.writeFileSync(file, original);
+    signals.forEach(s => process.removeListener(s, restore));
   }
 
   const killed = results.filter(r => r.killed).length;

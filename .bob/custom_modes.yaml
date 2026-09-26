@@ -24,6 +24,9 @@ customModes:
       5. For every failure decide, with evidence, whether the component or the
          generated test is wrong. Read the generated test and check that it
          asserts what its criterion says, including negations ("does not fire").
+      6. Call testgen_verify to mutate the component and re-run the suite. For
+         each UNPROVEN or SUSPECT test, read the surviving mutant and say
+         whether the test checks the wrong thing or the mutant is equivalent.
       Never hand-edit generated specs in tests/e2e/ and never edit src/ to make
       a test pass. A PENDING criterion is honest; do not fake it. If a pending
       criterion matters, reword it to be observable, or write the test by hand

@@ -204,7 +204,9 @@ function runAsync(
   cmd: string,
   args: string[],
   env: NodeJS.ProcessEnv,
-  extra: { _meta?: { progressToken?: string | number }; sendNotification?: (n: any) => Promise<void> }
+  extra: { _meta?: { progressToken?: string | number }; sendNotification?: (n: any) => Promise<void> },
+  timeoutMs = 120_000,
+  label = 'running Playwright'
 ): Promise<{ stdout: string; stderr: string; code: number | null }> {
   return new Promise(resolve => {
     const child = spawn(cmd, args, { cwd: ROOT, env });
@@ -220,12 +222,12 @@ function runAsync(
         extra
           .sendNotification({
             method: 'notifications/progress',
-            params: { progressToken: token, progress: tick, message: `running Playwright (${tick * 5}s)` }
+            params: { progressToken: token, progress: tick, message: `${label} (${tick * 5}s)` }
           })
           .catch(() => {});
       }
     }, 5000);
-    const kill = setTimeout(() => child.kill('SIGTERM'), 120_000);
+    const kill = setTimeout(() => child.kill('SIGTERM'), timeoutMs);
     child.on('close', code => {
       clearInterval(timer);
       clearTimeout(kill);
@@ -287,6 +289,61 @@ server.registerTool(
       };
       walk(report);
       return text([`${name}: ${tally.passed} passed, ${tally.failed} failed, ${tally.pending} pending (fixme)`, ...failures].join('\n'));
+    } catch (e) {
+      return fail(e);
+    }
+  }
+);
+
+server.registerTool(
+  'testgen_verify',
+  {
+    title: 'Prove the tests: mutate the component and flag tests that prove nothing',
+    description:
+      "Derive mutants from a component's source (callback not called, handler removed, condition inverted, guard removed, off by one, rendered value dropped...), run its spec against each one, and report: mutants killed, UNPROVEN tests (pass on every mutant, so they would stay green on broken code) and SUSPECT tests (the title names something a surviving mutant deleted, e.g. 'reaches the maximum' still passing with `max` removed). Use it to audit a suite before trusting it. The component file is always restored.",
+    inputSchema: {
+      component: z.string().describe('Component name in examples/, e.g. "Counter"'),
+      testDir: z.string().optional().describe('Directory holding <Component>.spec.ts (default tests/e2e)'),
+      maxMutants: z.number().int().min(1).max(30).optional().describe('How many mutants to try (default 12; each one is a full spec run)')
+    }
+  },
+  async ({ component, testDir, maxMutants }, extra) => {
+    try {
+      const name = path.basename(component, '.tsx');
+      const dir = testDir ?? 'tests/e2e';
+      if (!fs.existsSync(path.join(ROOT, 'examples', `${name}.tsx`))) throw new Error(`component not found: examples/${name}.tsx`);
+      if (!fs.existsSync(path.join(ROOT, dir, `${name}.spec.ts`))) throw new Error(`no spec at ${dir}/${name}.spec.ts: run testgen_generate first`);
+      if (!(await warmHarness())) throw new Error(`the harness dev server did not start at ${HARNESS_URL}`);
+      const res = await runAsync(
+        'npx',
+        ['ts-node', '--transpile-only', 'src/cli.ts', 'verify', name, dir],
+        { ...process.env, TESTGEN_MAX_MUTANTS: String(maxMutants ?? 12), TESTGEN_VERIFY_WORKERS: '4' },
+        extra,
+        600_000,
+        'running the suite against mutants'
+      );
+      const suffix = dir === 'tests/e2e' ? '' : `-${path.basename(dir)}`;
+      const reportPath = path.join(ROOT, 'reports', `verify-${name}${suffix}.json`);
+      if (res.code !== 0 || !fs.existsSync(reportPath)) {
+        throw new Error(`verify did not finish:\n${(res.stderr || res.stdout || '').slice(-1500)}`);
+      }
+      const r = JSON.parse(fs.readFileSync(reportPath, 'utf-8'));
+      const lines = [`${name} (${dir}): ${r.score.killed}/${r.score.total} mutants killed (rules at ${rulesVersion()})`];
+      const survived = r.mutants.filter((m: any) => !m.killed);
+      if (survived.length) {
+        lines.push('', 'SURVIVED (no test noticed):');
+        for (const m of survived) lines.push(`  #${m.id} ${m.op}, line ${m.line}: ${m.after}`);
+      }
+      if (r.unproven.length) {
+        lines.push('', 'UNPROVEN (passing, but killed no mutant):');
+        for (const t of r.unproven) lines.push(`  - ${t}`);
+      }
+      if (r.suspects?.length) {
+        lines.push('', 'SUSPECT (the title claims something a surviving mutant deleted):');
+        for (const x of r.suspects) lines.push(`  🚩 "${x.test}" says "${x.word}", still passes with \`${x.identifier}\` removed (mutant #${x.mutant}, ${x.op}, line ${x.line})`);
+      }
+      lines.push('', `Full report: reports/verify-${name}${suffix}.json. A surviving mutant can be equivalent (no observable change), so read it before calling a test a lie.`);
+      return text(lines.join('\n'));
     } catch (e) {
       return fail(e);
     }

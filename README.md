@@ -102,7 +102,7 @@ Bob is part of the build loop, not a single prompt. Every session is exported in
 
 The Bob integration is in `.bob/`:
 
-- **`.bob/mcp.json`** registers `src/mcp-server.ts`, so Bob can call `testgen_analyze`, `testgen_generate` and `testgen_run` directly. `testgen_run` streams progress notifications and has hard caps, so it never hangs Bob.
+- **`.bob/mcp.json`** registers `src/mcp-server.ts`, so Bob can call `testgen_analyze`, `testgen_generate`, `testgen_run` and `testgen_verify` (the lie detector) directly. The long-running tools stream progress notifications and have hard caps, so they never hang Bob, and the server reloads the rules on every call.
 - **`.bob/custom_modes.yaml`** defines 🧪 **Test Engineer** mode. It can only edit `examples/*.tsx`, `examples/*.story.md` and `harness/fixtures.tsx`, so during blind rounds 3–6 Bob could not quietly edit the generator or its tests.
 - **`.bob/skills/testgen`** is a skill that teaches Bob the generate → audit → verify workflow.
 
