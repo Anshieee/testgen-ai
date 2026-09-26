@@ -1,0 +1,205 @@
+{
+  "component": "Tabs",
+  "spec": "tests/e2e/Tabs.spec.ts",
+  "mutants": [
+    {
+      "id": 1,
+      "op": "state update skipped",
+      "line": 26,
+      "before": "setActiveTab(tabId);",
+      "after": "((..._args: unknown[]) => undefined)(tabId);",
+      "killed": true,
+      "killedBy": [
+        "Clicking tab button activates that tab"
+      ]
+    },
+    {
+      "id": 2,
+      "op": "callback not called",
+      "line": 27,
+      "before": "onTabChange?.(tabId);",
+      "after": "((..._args: unknown[]) => undefined)?.(tabId);",
+      "killed": true,
+      "killedBy": [
+        "onTabChange callback fires when tab is clicked"
+      ]
+    },
+    {
+      "id": 3,
+      "op": "callback argument wrong",
+      "line": 27,
+      "before": "onTabChange?.(tabId);",
+      "after": "onTabChange?.(undefined as any);",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 4,
+      "op": "disabled never set",
+      "line": 42,
+      "before": "disabled={tab.disabled}",
+      "after": "disabled={false}",
+      "killed": true,
+      "killedBy": [
+        "Disabled tabs cannot be clicked",
+        "Disabled tabs show disabled styling"
+      ]
+    },
+    {
+      "id": 5,
+      "op": "handler removed",
+      "line": 43,
+      "before": "onClick={() => handleTabClick(tab.id)}",
+      "after": "onClick={undefined}",
+      "killed": true,
+      "killedBy": [
+        "Clicking tab button activates that tab",
+        "onTabChange callback fires when tab is clicked"
+      ]
+    },
+    {
+      "id": 6,
+      "op": "class dropped",
+      "line": 44,
+      "before": "className={`tab-button ${activeTab === tab.id ? 'active' : ''} ${",
+      "after": "className={`tab-button  ${",
+      "killed": true,
+      "killedBy": [
+        "Active tab button shows active styling"
+      ]
+    },
+    {
+      "id": 7,
+      "op": "ternary branches swapped",
+      "line": 44,
+      "before": "className={`tab-button ${activeTab === tab.id ? 'active' : ''} ${",
+      "after": "className={`tab-button ${activeTab === tab.id ? '' : 'active'} ${",
+      "killed": true,
+      "killedBy": [
+        "Active tab button shows active styling"
+      ]
+    },
+    {
+      "id": 8,
+      "op": "class dropped",
+      "line": 44,
+      "before": "className={`tab-button ${activeTab === tab.id ? 'active' : ''} ${\n              tab.disabled ? 'disabled' : ''\n            }`}",
+      "after": "className={`tab-button ${activeTab === tab.id ? 'active' : ''} `}",
+      "killed": true,
+      "killedBy": [
+        "Disabled tabs show disabled styling"
+      ]
+    },
+    {
+      "id": 9,
+      "op": "ternary branches swapped",
+      "line": 45,
+      "before": "tab.disabled ? 'disabled' : ''",
+      "after": "tab.disabled ? '' : 'disabled'",
+      "killed": true,
+      "killedBy": [
+        "Disabled tabs show disabled styling"
+      ]
+    },
+    {
+      "id": 10,
+      "op": "rendered value dropped",
+      "line": 48,
+      "before": "{tab.label}",
+      "after": "{null}",
+      "killed": false,
+      "killedBy": []
+    }
+  ],
+  "tests": [
+    {
+      "title": "Displays all tabs from tabs prop",
+      "baseline": "passed",
+      "kills": 0
+    },
+    {
+      "title": "First tab is active by default",
+      "baseline": "passed",
+      "kills": 0
+    },
+    {
+      "title": "Can set default active tab via defaultTabId prop",
+      "baseline": "passed",
+      "kills": 0
+    },
+    {
+      "title": "Clicking tab button activates that tab",
+      "baseline": "passed",
+      "kills": 2
+    },
+    {
+      "title": "Active tab button shows active styling",
+      "baseline": "passed",
+      "kills": 2
+    },
+    {
+      "title": "Displays content of active tab",
+      "baseline": "passed",
+      "kills": 0
+    },
+    {
+      "title": "Active tab button has aria-selected=\"true\"",
+      "baseline": "passed",
+      "kills": 0
+    },
+    {
+      "title": "Inactive tab buttons have aria-selected=\"false\"",
+      "baseline": "passed",
+      "kills": 0
+    },
+    {
+      "title": "Disabled tabs cannot be clicked",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Disabled tabs show disabled styling",
+      "baseline": "passed",
+      "kills": 3
+    },
+    {
+      "title": "Tab buttons have proper ARIA roles (tablist, tab)",
+      "baseline": "passed",
+      "kills": 0
+    },
+    {
+      "title": "Tab panel has proper ARIA controls",
+      "baseline": "passed",
+      "kills": 0
+    },
+    {
+      "title": "onTabChange callback fires when tab is clicked",
+      "baseline": "passed",
+      "kills": 2
+    }
+  ],
+  "score": {
+    "killed": 8,
+    "total": 10
+  },
+  "unproven": [
+    "Displays all tabs from tabs prop",
+    "First tab is active by default",
+    "Can set default active tab via defaultTabId prop",
+    "Displays content of active tab",
+    "Active tab button has aria-selected=\"true\"",
+    "Inactive tab buttons have aria-selected=\"false\"",
+    "Tab buttons have proper ARIA roles (tablist, tab)",
+    "Tab panel has proper ARIA controls"
+  ],
+  "suspects": [
+    {
+      "test": "Tab buttons have proper ARIA roles (tablist, tab)",
+      "mutant": 3,
+      "op": "callback argument wrong",
+      "word": "tablist",
+      "identifier": "tabId",
+      "line": 27
+    }
+  ]
+}

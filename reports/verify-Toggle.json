@@ -47,6 +47,17 @@
     },
     {
       "id": 5,
+      "op": "rendered value dropped",
+      "line": 28,
+      "before": "{label}",
+      "after": "{null}",
+      "killed": true,
+      "killedBy": [
+        "Toggle renders with the provided label text visible"
+      ]
+    },
+    {
+      "id": 6,
       "op": "disabled never set",
       "line": 34,
       "before": "disabled={disabled}",
@@ -58,7 +69,22 @@
       ]
     },
     {
-      "id": 6,
+      "id": 7,
+      "op": "handler removed",
+      "line": 35,
+      "before": "onClick={handleClick}",
+      "after": "onClick={undefined}",
+      "killed": true,
+      "killedBy": [
+        "Clicking the toggle switch flips the state from \"Off\" to \"On\"",
+        "Clicking the toggle switch again flips the state back from \"On\" to \"Off\"",
+        "Clicking the toggle calls the `onChange` callback with the new boolean value",
+        "The switch button has `aria-checked` set to `false` when off and `true` when on",
+        "The switch button has the class `toggle-on` when checked and no such class when unchecked"
+      ]
+    },
+    {
+      "id": 8,
       "op": "ternary branches swapped",
       "line": 39,
       "before": "{checked ? 'On' : 'Off'}",
@@ -76,7 +102,7 @@
     {
       "title": "Toggle renders with the provided label text visible",
       "baseline": "passed",
-      "kills": 0
+      "kills": 1
     },
     {
       "title": "Toggle renders with `data-testid=\"toggle-state\"` showing \"Off\" by default",
@@ -91,27 +117,27 @@
     {
       "title": "Clicking the toggle switch flips the state from \"Off\" to \"On\"",
       "baseline": "passed",
-      "kills": 2
+      "kills": 3
     },
     {
       "title": "Clicking the toggle switch again flips the state back from \"On\" to \"Off\"",
       "baseline": "passed",
-      "kills": 2
+      "kills": 3
     },
     {
       "title": "Clicking the toggle calls the `onChange` callback with the new boolean value",
       "baseline": "passed",
-      "kills": 1
+      "kills": 2
     },
     {
       "title": "The switch button has `aria-checked` set to `false` when off and `true` when on",
       "baseline": "passed",
-      "kills": 1
+      "kills": 2
     },
     {
       "title": "The switch button has the class `toggle-on` when checked and no such class when unchecked",
       "baseline": "passed",
-      "kills": 1
+      "kills": 2
     },
     {
       "title": "The toggle switch is disabled and cannot be clicked when the `disabled` prop is true",
@@ -125,10 +151,9 @@
     }
   ],
   "score": {
-    "killed": 4,
-    "total": 6
+    "killed": 6,
+    "total": 8
   },
-  "unproven": [
-    "Toggle renders with the provided label text visible"
-  ]
+  "unproven": [],
+  "suspects": []
 }

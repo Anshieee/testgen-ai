@@ -10,9 +10,10 @@
       "alwaysAllow": [
         "testgen_analyze",
         "testgen_generate",
-        "testgen_run"
+        "testgen_run",
+        "testgen_verify"
       ],
-      "timeout": 600,
+      "timeout": 600000,
       "disabled": false,
       "cwd": "${workspaceFolder}"
     }

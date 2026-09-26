@@ -1,0 +1,206 @@
+{
+  "component": "Dropdown",
+  "spec": "tests/bob/Dropdown.spec.ts",
+  "mutants": [
+    {
+      "id": 1,
+      "op": "state update skipped",
+      "line": 36,
+      "before": "setIsOpen(false);",
+      "after": "((..._args: unknown[]) => undefined)(false);",
+      "killed": true,
+      "killedBy": [
+        "Arrow icon has \"open\" class when menu is open and not when closed"
+      ]
+    },
+    {
+      "id": 2,
+      "op": "callback not called",
+      "line": 45,
+      "before": "onSelect?.(option);",
+      "after": "((..._args: unknown[]) => undefined)?.(option);",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 3,
+      "op": "callback argument wrong",
+      "line": 45,
+      "before": "onSelect?.(option);",
+      "after": "onSelect?.(undefined as any);",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 4,
+      "op": "state update skipped",
+      "line": 46,
+      "before": "setIsOpen(false);",
+      "after": "((..._args: unknown[]) => undefined)(false);",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 5,
+      "op": "state update skipped",
+      "line": 47,
+      "before": "setSearchTerm('');",
+      "after": "((..._args: unknown[]) => undefined)('');",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 6,
+      "op": "handler removed",
+      "line": 55,
+      "before": "onClick={() => !disabled && setIsOpen(!isOpen)}",
+      "after": "onClick={undefined}",
+      "killed": true,
+      "killedBy": [
+        "Arrow icon has \"open\" class when menu is open and not when closed",
+        "Each option in the menu shows the correct label text"
+      ]
+    },
+    {
+      "id": 7,
+      "op": "state update skipped",
+      "line": 55,
+      "before": "onClick={() => !disabled && setIsOpen(!isOpen)}",
+      "after": "onClick={() => !disabled && ((..._args: unknown[]) => undefined)(!isOpen)}",
+      "killed": true,
+      "killedBy": [
+        "Arrow icon has \"open\" class when menu is open and not when closed",
+        "Each option in the menu shows the correct label text"
+      ]
+    },
+    {
+      "id": 8,
+      "op": "toggle does not invert",
+      "line": 55,
+      "before": "onClick={() => !disabled && setIsOpen(!isOpen)}",
+      "after": "onClick={() => !disabled && setIsOpen(isOpen)}",
+      "killed": true,
+      "killedBy": [
+        "Arrow icon has \"open\" class when menu is open and not when closed",
+        "Each option in the menu shows the correct label text"
+      ]
+    },
+    {
+      "id": 9,
+      "op": "disabled never set",
+      "line": 56,
+      "before": "disabled={disabled}",
+      "after": "disabled={false}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 10,
+      "op": "class dropped",
+      "line": 63,
+      "before": "<span className={`dropdown-icon ${isOpen ? 'open' : ''}`}>▼</span>",
+      "after": "<span className={`dropdown-icon `}>▼</span>",
+      "killed": true,
+      "killedBy": [
+        "Arrow icon has \"open\" class when menu is open and not when closed"
+      ]
+    },
+    {
+      "id": 11,
+      "op": "ternary branches swapped",
+      "line": 63,
+      "before": "<span className={`dropdown-icon ${isOpen ? 'open' : ''}`}>▼</span>",
+      "after": "<span className={`dropdown-icon ${isOpen ? '' : 'open'}`}>▼</span>",
+      "killed": true,
+      "killedBy": [
+        "Arrow icon has \"open\" class when menu is open and not when closed"
+      ]
+    },
+    {
+      "id": 12,
+      "op": "condition inverted",
+      "line": 66,
+      "before": "{isOpen && !disabled && (",
+      "after": "{!(isOpen && !disabled) && (",
+      "killed": true,
+      "killedBy": [
+        "Arrow icon has \"open\" class when menu is open and not when closed",
+        "Each option in the menu shows the correct label text"
+      ]
+    },
+    {
+      "id": 13,
+      "op": "handler removed",
+      "line": 74,
+      "before": "onChange={(e) => setSearchTerm(e.target.value)}",
+      "after": "onChange={undefined}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 14,
+      "op": "state update skipped",
+      "line": 74,
+      "before": "onChange={(e) => setSearchTerm(e.target.value)}",
+      "after": "onChange={(e) => ((..._args: unknown[]) => undefined)(e.target.value)}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 15,
+      "op": "class dropped",
+      "line": 86,
+      "before": "className={`dropdown-option ${selectedId === option.id ? 'selected' : ''}`}",
+      "after": "className={`dropdown-option `}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 16,
+      "op": "ternary branches swapped",
+      "line": 86,
+      "before": "className={`dropdown-option ${selectedId === option.id ? 'selected' : ''}`}",
+      "after": "className={`dropdown-option ${selectedId === option.id ? '' : 'selected'}`}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 17,
+      "op": "handler removed",
+      "line": 87,
+      "before": "onClick={() => handleSelect(option)}",
+      "after": "onClick={undefined}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 18,
+      "op": "rendered value dropped",
+      "line": 91,
+      "before": "{option.label}",
+      "after": "{null}",
+      "killed": true,
+      "killedBy": [
+        "Each option in the menu shows the correct label text"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "title": "Arrow icon has \"open\" class when menu is open and not when closed",
+      "baseline": "passed",
+      "kills": 7
+    },
+    {
+      "title": "Each option in the menu shows the correct label text",
+      "baseline": "passed",
+      "kills": 5
+    }
+  ],
+  "score": {
+    "killed": 8,
+    "total": 18
+  },
+  "unproven": [],
+  "suspects": []
+}

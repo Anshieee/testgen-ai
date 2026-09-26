@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { execSync } from 'child_process';
 import * as ts from 'typescript';
+import { readFixtures } from './fixture-reader';
 
 /**
  * `testgen verify`: does a test suite actually catch bugs in THIS component?
@@ -292,11 +293,30 @@ export function deriveMutants(src: string, max = 30): Mutant[] {
  * Lie detector: a passing test that names a concept ("maximum") and still
  * passes when the code for that concept (atMax) is deleted does not test it.
  */
+/** title -> fixture props, from each test's `?component=X&variant=V` goto. */
+export function testFixtureProps(specSrc: string, component: string): Map<string, Record<string, string>> {
+  const out = new Map<string, Record<string, string>>();
+  const variants = readFixtures()[component]?.variants ?? [];
+  const re = /test(?:\.fixme)?\('((?:[^'\\]|\\.)*)'/g;
+  const starts: { title: string; at: number }[] = [];
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(specSrc)) !== null) starts.push({ title: m[1].replace(/\\'/g, "'"), at: m.index });
+  starts.forEach((x, i) => {
+    const body = specSrc.slice(x.at, starts[i + 1]?.at ?? specSrc.length);
+    const v = body.match(/variant=([\w-]+)/)?.[1];
+    const props = variants.find(y => y.name === v)?.props;
+    if (props) out.set(x.title, props);
+  });
+  return out;
+}
+
 export function findSuspects(
   component: string,
   green: string[],
   results: { id: number; op: string; line: number; killed: boolean; killedBy?: string[] }[],
-  mutants: Mutant[]
+  mutants: Mutant[],
+  /** Fixture props each test runs with (title -> props), when known. */
+  testProps?: Map<string, Record<string, string>>
 ): Suspect[] {
   const STOP = new Set(('the a an is are be when then and or of to on in at by for with without it its this that ' +
     'button value click clicking clicked shows show displays display renders render calls call callback ' +
@@ -327,8 +347,23 @@ export function findSuspects(
       results
         .filter(r => r.killedBy?.includes(t))
         .flatMap(r => {
+          // Credit only what the kill unambiguously shows: an operator-only
+          // mutant (>= to >) depends on all its operands; a removal credits
+          // its identifier only when it removed exactly one. Killing
+          // `disabled || atMax` -> false says nothing about atMax when the
+          // fixture is disabled anyway.
           const mm = mutants.find(x => x.id === r.id);
-          return [...(mm?.touched ?? []), ...(mm?.affected ?? [])];
+          if (!mm) return [];
+          if (!mm.touched.length) return mm.affected ?? [];
+          if (mm.touched.length === 1) return mm.touched;
+          // Several identifiers removed at once: a prop the test's fixture
+          // already sets truthy explains the kill by itself; otherwise the
+          // kill depends on the rest.
+          const props = testProps?.get(t);
+          if (!props) return [];
+          const on = (v: string | undefined) => v !== undefined && !/^(false|0|''|""|null|undefined)$/.test(v);
+          const truthy = mm.touched.filter(id => on(props[id]));
+          return truthy.length ? truthy : mm.touched;
         })
         .flatMap(id => [id, concept(id)])
         .filter(Boolean)
@@ -350,11 +385,16 @@ export function findSuspects(
       }
     }
   }
-  // One reason per test: prefer a deleted condition over a changed number.
+  // One reason per test. A test usually fakes its condition ("… when the
+  // value reaches the maximum"), not its subject, so evidence named in the
+  // condition clause ranks first; then a deleted condition beats a changed number.
+  const conditionOf = (t: string) => (t.toLowerCase().match(/\b(?:when|while|if|after|once|until)\b(.*)$/)?.[1] ?? '');
+  const rank = (x: Suspect) =>
+    (conditionOf(x.test).includes(x.word.toLowerCase()) ? 0 : 2) + (x.op === 'number changed' ? 1 : 0);
   const best = new Map<string, Suspect>();
   for (const x of suspects) {
     const cur = best.get(x.test);
-    if (!cur || (cur.op === 'number changed' && x.op !== 'number changed')) best.set(x.test, x);
+    if (!cur || rank(x) < rank(cur)) best.set(x.test, x);
   }
   suspects.splice(0, suspects.length, ...best.values());
   return suspects;
@@ -435,7 +475,13 @@ export function verify(opts: {
 
   const killed = results.filter(r => r.killed).length;
 
-  const suspects = findSuspects(opts.component, green, results, mutants);
+  const suspects = findSuspects(
+    opts.component,
+    green,
+    results,
+    mutants,
+    testFixtureProps(fs.readFileSync(path.join(opts.root, opts.testDir, spec), 'utf-8'), opts.component)
+  );
   return {
     component: opts.component,
     spec: path.join(opts.testDir, spec),

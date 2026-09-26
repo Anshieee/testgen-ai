@@ -22,24 +22,6 @@
     },
     {
       "id": 3,
-      "op": "number changed",
-      "line": 21,
-      "before": "max = 10,",
-      "after": "max = 11,",
-      "killed": false,
-      "killedBy": []
-    },
-    {
-      "id": 4,
-      "op": "number changed",
-      "line": 22,
-      "before": "step = 1,",
-      "after": "step = 2,",
-      "killed": false,
-      "killedBy": []
-    },
-    {
-      "id": 5,
       "op": "state update skipped",
       "line": 31,
       "before": "setCount(next);",
@@ -48,7 +30,7 @@
       "killedBy": []
     },
     {
-      "id": 6,
+      "id": 4,
       "op": "callback not called",
       "line": 32,
       "before": "onChange?.(next);",
@@ -57,7 +39,7 @@
       "killedBy": []
     },
     {
-      "id": 7,
+      "id": 5,
       "op": "callback argument wrong",
       "line": 32,
       "before": "onChange?.(next);",
@@ -66,7 +48,7 @@
       "killedBy": []
     },
     {
-      "id": 8,
+      "id": 6,
       "op": "guard removed",
       "line": 36,
       "before": "if (disabled || count <= min) return;",
@@ -75,7 +57,7 @@
       "killedBy": []
     },
     {
-      "id": 9,
+      "id": 7,
       "op": "comparison off by one",
       "line": 36,
       "before": "if (disabled || count <= min) return;",
@@ -84,7 +66,7 @@
       "killedBy": []
     },
     {
-      "id": 10,
+      "id": 8,
       "op": "guard removed",
       "line": 41,
       "before": "if (disabled || count >= max) return;",
@@ -93,7 +75,7 @@
       "killedBy": []
     },
     {
-      "id": 11,
+      "id": 9,
       "op": "comparison off by one",
       "line": 41,
       "before": "if (disabled || count >= max) return;",
@@ -102,7 +84,7 @@
       "killedBy": []
     },
     {
-      "id": 12,
+      "id": 10,
       "op": "guard removed",
       "line": 46,
       "before": "if (disabled) return;",
@@ -111,25 +93,16 @@
       "killedBy": []
     },
     {
-      "id": 13,
-      "op": "comparison off by one",
-      "line": 51,
-      "before": "const atMin = count <= min;",
-      "after": "const atMin = count < min;",
+      "id": 11,
+      "op": "class dropped",
+      "line": 57,
+      "before": "className={`counter${disabled ? ' counter-disabled' : ''}`}",
+      "after": "className={`counter`}",
       "killed": false,
       "killedBy": []
     },
     {
-      "id": 14,
-      "op": "comparison off by one",
-      "line": 52,
-      "before": "const atMax = count >= max;",
-      "after": "const atMax = count > max;",
-      "killed": false,
-      "killedBy": []
-    },
-    {
-      "id": 15,
+      "id": 12,
       "op": "ternary branches swapped",
       "line": 57,
       "before": "className={`counter${disabled ? ' counter-disabled' : ''}`}",
@@ -138,7 +111,16 @@
       "killedBy": []
     },
     {
-      "id": 16,
+      "id": 13,
+      "op": "handler removed",
+      "line": 63,
+      "before": "onClick={decrement}",
+      "after": "onClick={undefined}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 14,
       "op": "disabled never set",
       "line": 64,
       "before": "disabled={disabled || atMin}",
@@ -149,7 +131,7 @@
       ]
     },
     {
-      "id": 17,
+      "id": 15,
       "op": "disabled condition dropped",
       "line": 64,
       "before": "disabled={disabled || atMin}",
@@ -158,7 +140,7 @@
       "killedBy": []
     },
     {
-      "id": 18,
+      "id": 16,
       "op": "disabled condition dropped",
       "line": 64,
       "before": "disabled={disabled || atMin}",
@@ -167,7 +149,16 @@
       "killedBy": []
     },
     {
-      "id": 19,
+      "id": 17,
+      "op": "class dropped",
+      "line": 65,
+      "before": "className={`counter-btn${atMin ? ' counter-btn-disabled' : ''}`}",
+      "after": "className={`counter-btn`}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 18,
       "op": "ternary branches swapped",
       "line": 65,
       "before": "className={`counter-btn${atMin ? ' counter-btn-disabled' : ''}`}",
@@ -176,7 +167,25 @@
       "killedBy": []
     },
     {
+      "id": 19,
+      "op": "rendered value dropped",
+      "line": 75,
+      "before": "{count}",
+      "after": "{null}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
       "id": 20,
+      "op": "handler removed",
+      "line": 82,
+      "before": "onClick={increment}",
+      "after": "onClick={undefined}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 21,
       "op": "disabled never set",
       "line": 83,
       "before": "disabled={disabled || atMax}",
@@ -187,7 +196,7 @@
       ]
     },
     {
-      "id": 21,
+      "id": 22,
       "op": "disabled condition dropped",
       "line": 83,
       "before": "disabled={disabled || atMax}",
@@ -196,15 +205,6 @@
       "killedBy": [
         "The increment button is disabled when the value reaches the maximum"
       ]
-    },
-    {
-      "id": 22,
-      "op": "disabled condition dropped",
-      "line": 83,
-      "before": "disabled={disabled || atMax}",
-      "after": "disabled={disabled}",
-      "killed": false,
-      "killedBy": []
     },
     {
       "id": 23,
@@ -251,5 +251,23 @@
     "killed": 3,
     "total": 24
   },
-  "unproven": []
+  "unproven": [],
+  "suspects": [
+    {
+      "test": "The increment button is disabled when the value reaches the maximum",
+      "mutant": 8,
+      "op": "guard removed",
+      "word": "maximum",
+      "identifier": "max",
+      "line": 41
+    },
+    {
+      "test": "The decrement button is disabled when the value reaches the minimum",
+      "mutant": 6,
+      "op": "guard removed",
+      "word": "minimum",
+      "identifier": "min",
+      "line": 36
+    }
+  ]
 }

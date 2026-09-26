@@ -334,30 +334,5 @@
     "Clicking drop zone opens file picker",
     "Accept attribute filters file types"
   ],
-  "suspects": [
-    {
-      "test": "Multiple file support controlled by multiple prop",
-      "mutant": 4,
-      "op": "callback argument wrong",
-      "word": "multiple",
-      "identifier": "Multiple",
-      "line": 26
-    },
-    {
-      "test": "Validates against maxSize prop",
-      "mutant": 8,
-      "op": "callback argument wrong",
-      "word": "size",
-      "identifier": "size",
-      "line": 34
-    },
-    {
-      "test": "Shows error message when multiple files not allowed",
-      "mutant": 4,
-      "op": "callback argument wrong",
-      "word": "multiple",
-      "identifier": "Multiple",
-      "line": 26
-    }
-  ]
+  "suspects": []
 }

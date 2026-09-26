@@ -1,0 +1,259 @@
+{
+  "component": "Tooltip",
+  "spec": "tests/e2e/Tooltip.spec.ts",
+  "mutants": [
+    {
+      "id": 1,
+      "op": "number changed",
+      "line": 14,
+      "before": "delay = 200,",
+      "after": "delay = 201,",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 2,
+      "op": "state update skipped",
+      "line": 20,
+      "before": "const id = setTimeout(() => {",
+      "after": "const id = ((..._args: unknown[]) => undefined)(() => {",
+      "killed": true,
+      "killedBy": [
+        "Tooltip appears on mouse enter after delay",
+        "Tooltip disappears on mouse leave",
+        "Tooltip displays content from content prop",
+        "Tooltip position can be set to top, bottom, left, or right",
+        "Tooltip position defaults to top",
+        "Delay can be customized via delay prop",
+        "Tooltip has role=\"tooltip\" for accessibility",
+        "Multiple hover events handled correctly",
+        "Clicking trigger doesn't hide tooltip",
+        "Tooltip position styling applied correctly"
+      ]
+    },
+    {
+      "id": 3,
+      "op": "state update skipped",
+      "line": 21,
+      "before": "setIsVisible(true);",
+      "after": "((..._args: unknown[]) => undefined)(true);",
+      "killed": true,
+      "killedBy": [
+        "Tooltip appears on mouse enter after delay",
+        "Tooltip disappears on mouse leave",
+        "Tooltip displays content from content prop",
+        "Tooltip position can be set to top, bottom, left, or right",
+        "Tooltip position defaults to top",
+        "Delay can be customized via delay prop",
+        "Tooltip has role=\"tooltip\" for accessibility",
+        "Multiple hover events handled correctly",
+        "Clicking trigger doesn't hide tooltip",
+        "Tooltip position styling applied correctly"
+      ]
+    },
+    {
+      "id": 4,
+      "op": "state update skipped",
+      "line": 23,
+      "before": "setTimeoutId(id);",
+      "after": "((..._args: unknown[]) => undefined)(id);",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 5,
+      "op": "state update skipped",
+      "line": 30,
+      "before": "setIsVisible(false);",
+      "after": "((..._args: unknown[]) => undefined)(false);",
+      "killed": true,
+      "killedBy": [
+        "Tooltip disappears on mouse leave",
+        "Multiple hover events handled correctly"
+      ]
+    },
+    {
+      "id": 6,
+      "op": "handler removed",
+      "line": 37,
+      "before": "onMouseEnter={handleMouseEnter}",
+      "after": "onMouseEnter={undefined}",
+      "killed": true,
+      "killedBy": [
+        "Tooltip appears on mouse enter after delay",
+        "Tooltip disappears on mouse leave",
+        "Tooltip displays content from content prop",
+        "Tooltip position can be set to top, bottom, left, or right",
+        "Tooltip position defaults to top",
+        "Delay can be customized via delay prop",
+        "Tooltip has role=\"tooltip\" for accessibility",
+        "Multiple hover events handled correctly",
+        "Clicking trigger doesn't hide tooltip",
+        "Tooltip position styling applied correctly"
+      ]
+    },
+    {
+      "id": 7,
+      "op": "handler removed",
+      "line": 38,
+      "before": "onMouseLeave={handleMouseLeave}",
+      "after": "onMouseLeave={undefined}",
+      "killed": true,
+      "killedBy": [
+        "Tooltip disappears on mouse leave",
+        "Multiple hover events handled correctly"
+      ]
+    },
+    {
+      "id": 8,
+      "op": "rendered value dropped",
+      "line": 40,
+      "before": "{children}",
+      "after": "{null}",
+      "killed": true,
+      "killedBy": [
+        "Tooltip is hidden by default",
+        "Tooltip appears on mouse enter after delay",
+        "Tooltip disappears on mouse leave",
+        "Tooltip displays content from content prop",
+        "Tooltip position can be set to top, bottom, left, or right",
+        "Tooltip position defaults to top",
+        "Delay can be customized via delay prop",
+        "Tooltip has role=\"tooltip\" for accessibility",
+        "Multiple hover events handled correctly",
+        "Clicking trigger doesn't hide tooltip",
+        "Tooltip position styling applied correctly"
+      ]
+    },
+    {
+      "id": 9,
+      "op": "condition inverted",
+      "line": 42,
+      "before": "{isVisible && (",
+      "after": "{!(isVisible) && (",
+      "killed": true,
+      "killedBy": [
+        "Tooltip is hidden by default",
+        "Tooltip appears on mouse enter after delay",
+        "Tooltip disappears on mouse leave",
+        "Tooltip displays content from content prop",
+        "Tooltip position can be set to top, bottom, left, or right",
+        "Tooltip position defaults to top",
+        "Delay can be customized via delay prop",
+        "Tooltip has role=\"tooltip\" for accessibility",
+        "Multiple hover events handled correctly",
+        "Clicking trigger doesn't hide tooltip",
+        "Tooltip position styling applied correctly"
+      ]
+    },
+    {
+      "id": 10,
+      "op": "class dropped",
+      "line": 45,
+      "before": "className={`tooltip tooltip-${position}`}",
+      "after": "className={`tooltip tooltip-`}",
+      "killed": true,
+      "killedBy": [
+        "Tooltip position can be set to top, bottom, left, or right",
+        "Tooltip position defaults to top",
+        "Tooltip position styling applied correctly"
+      ]
+    },
+    {
+      "id": 11,
+      "op": "rendered value dropped",
+      "line": 48,
+      "before": "{content}",
+      "after": "{null}",
+      "killed": true,
+      "killedBy": [
+        "Tooltip appears on mouse enter after delay",
+        "Tooltip disappears on mouse leave",
+        "Tooltip displays content from content prop",
+        "Delay can be customized via delay prop",
+        "Multiple hover events handled correctly",
+        "Clicking trigger doesn't hide tooltip"
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "title": "Tooltip is hidden by default",
+      "baseline": "passed",
+      "kills": 2
+    },
+    {
+      "title": "Tooltip appears on mouse enter after delay",
+      "baseline": "passed",
+      "kills": 6
+    },
+    {
+      "title": "Tooltip disappears on mouse leave",
+      "baseline": "passed",
+      "kills": 8
+    },
+    {
+      "title": "Tooltip displays content from content prop",
+      "baseline": "passed",
+      "kills": 6
+    },
+    {
+      "title": "Tooltip position can be set to top, bottom, left, or right",
+      "baseline": "passed",
+      "kills": 6
+    },
+    {
+      "title": "Tooltip position defaults to top",
+      "baseline": "passed",
+      "kills": 6
+    },
+    {
+      "title": "Delay can be customized via delay prop",
+      "baseline": "passed",
+      "kills": 6
+    },
+    {
+      "title": "Tooltip has role=\"tooltip\" for accessibility",
+      "baseline": "passed",
+      "kills": 5
+    },
+    {
+      "title": "Multiple hover events handled correctly",
+      "baseline": "passed",
+      "kills": 8
+    },
+    {
+      "title": "Clicking trigger doesn't hide tooltip",
+      "baseline": "passed",
+      "kills": 6
+    },
+    {
+      "title": "Tooltip position styling applied correctly",
+      "baseline": "passed",
+      "kills": 6
+    }
+  ],
+  "score": {
+    "killed": 9,
+    "total": 11
+  },
+  "unproven": [],
+  "suspects": [
+    {
+      "test": "Tooltip appears on mouse enter after delay",
+      "mutant": 1,
+      "op": "number changed",
+      "word": "delay",
+      "identifier": "delay",
+      "line": 14
+    },
+    {
+      "test": "Delay can be customized via delay prop",
+      "mutant": 1,
+      "op": "number changed",
+      "word": "delay",
+      "identifier": "delay",
+      "line": 14
+    }
+  ]
+}
