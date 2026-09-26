@@ -30,11 +30,11 @@ A rule only fires when it can point to the code that makes the criterion true.
 ### 5 · Results
 | Measure | Result |
 |---|---|
-| Acceptance criteria (11 components) | 157 |
-| Real assertions | 138 (88%) |
-| Honestly pending (`test.fixme`) | 19 |
-| Passing | 138 / 138 |
-| **Planted bugs caught** | **27 of 28** |
+| Acceptance criteria (13 components) | 179 |
+| Real assertions | 152, all passing |
+| Honestly pending (`test.fixme`) | 27 |
+| **Planted bugs caught** (11 dev components) | **27 of 28** |
+| **Held-out** component written blind by Bob | **4 of 12** correctly asserted, rest pending |
 
 ### 6 · The proof slide: we broke our own code 28 times
 Show 3–4 mutations and the test that caught each one:
@@ -47,14 +47,15 @@ Show 3–4 mutations and the test that caught each one:
 
 **Plus:** it found 2 real bugs in components we wrote by hand (drop zone click did nothing; tabs' `aria-controls` pointed at missing elements).
 
-### 7 · Built with IBM Bob
-<!-- TODO: fill from your actual bob_sessions/ exports. Show one concrete
-     Bob task, what you asked, what Bob produced, and what you kept. -->
-- What Bob did in this project: [from bob_sessions/]
-- Bob session reports: `bob_sessions/`
+### 7 · IBM Bob as independent author and auditor
+- **Bob task 01:** Bob wrote a Toggle component and story, then ran our tool: 3 of 10 criteria. Bob's report named the missing capabilities, and we generalized the rules: **10 of 10**.
+- **Bob task 02 (held-out):** Bob picked and wrote a star Rating **without reading our code**, and we froze our rules first. Result: 4 of 12 correct, the rest honestly pending, and **Bob caught a generator bug** (a test asserting the opposite of its requirement).
+- We fixed the root cause for every rule: a safety net that rejects any test contradicting its criterion.
+- Total cost: about 2.5 of 40 Bobcoins. Reports and consumption screenshots are in `bob_sessions/`.
 
 ### 8 · Limits and next steps
-- Pending today: visual/animation claims, numeric layout rules, vague criteria
+- Honest limit: on unseen code, about 1 in 3 criteria are asserted today; the rest stay pending, never faked
+- Next rules (from the held-out misses): item counts from `Array.from({ length })`, templated text, "this and all before it" classes, hover preview
 - Next: run on a real open-source component library; auto-generate harness fixtures from prop types
 - Repo: [link]
 

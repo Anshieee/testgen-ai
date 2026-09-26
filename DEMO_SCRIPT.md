@@ -65,11 +65,11 @@ npm test
 
 ## 2:30–2:50 · Built with IBM Bob
 
-<!-- TODO: fill in with what you actually did in Bob IDE. Show a real Bob task
-     session on screen, e.g. Bob writing a user story for a new component,
-     then TestGenAI turning it into a passing spec. -->
+**Show:** Bob IDE with this repo open. Open `bob_sessions/02-heldout-rating-component.md` and scroll to Bob's report table.
 
-**Show:** Bob IDE with this repo open, plus the `bob_sessions/` folder.
+**Say:** "To check we weren't just memorizing our own examples, we had IBM Bob write a component we'd never seen: a star rating, built without reading our code. We froze our rules first. TestGenAI asserted 4 of its 12 criteria and honestly marked the rest pending. Then Bob audited the tests and caught a bug in *our* generator: one test asserted the opposite of its requirement. We fixed that for every rule, not just this one."
+
+**Show:** `git log --oneline` with the three commits: *Held-out eval…*, *Fix callback polarity bug found by Bob…*, *Generalize rules for two-state components (Toggle: 3 -> 10 of 10)*.
 
 ---
 
@@ -81,9 +81,10 @@ npm test
 
 ## Q&A prep
 
-- **Is this an LLM?** No. The generator is deterministic static analysis plus 28 named rules, so it's reproducible, offline, and every assertion is traceable to the rule that produced it. Bob is how we built and extend it (see `bob_sessions/`).
+- **Is this an LLM?** No. The generator is deterministic static analysis plus 31 named rules, so it's reproducible, offline, and every assertion is traceable to the rule that produced it. Bob wrote new components to test it, and audited the output (see `bob_sessions/`).
+- **How well does it generalize?** Measured, not claimed: 4 of 12 on a component written blind by Bob. The rest are pending, never faked.
 - **What does it miss?** Visual/animation claims ("icon rotates") and numeric layout rules ("max 5 page numbers"). Those stay `test.fixme()`.
-- **Does it work on other codebases?** Common React patterns (useState, props, conditional rendering, lists, handlers). It hasn't been tested on a third-party repo yet, so we'd say that directly if asked.
+- **Does it work on other codebases?** It handles common React patterns (useState, props, conditional rendering, lists, handlers). It has been tested on 13 components, 2 of them written by Bob, but not yet on a third-party repo.
 - **Why should I trust the 138 passes?** Because of the mutation check: the same tests go red on planted bugs.
 
 ## Recording checklist
