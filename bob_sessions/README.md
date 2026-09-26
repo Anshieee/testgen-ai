@@ -10,7 +10,8 @@ Every Bob task in this project, exported from Bob IDE as markdown, with a screen
 | 04 | [Counter](04-heldout-counter.md) | Blind round 4 + audit | Found all 4 flawed tests (two of them later flagged automatically by `testgen verify`) | 1.34 |
 | 05 | [CharTextarea](05-heldout-chartextarea.md) | Blind round 5 + audit | Found all 4 flawed tests (clicking a textarea instead of typing; an ignored precondition) | 0.504 |
 | 06 | [Pagination gap tests](06-bob-fills-pagination-gaps.md) | Wrote tests for the 4 criteria TestGenAI left pending; 4 layout bugs were planted beforehand | Bob's tests caught 4/4 layout bugs (generated: 1/4); together 6/6 | 0.650 |
-| | | | **Total** | **≈ 5.4 of 40** |
+| 07 | [Bob fixes the Counter bug](07-bob-fixes-counter-bug.md) | A generated test (rule `numeric-clamp`) failed on round 4's Counter: 9 → 12 with max 10. Bob confirmed the failure, fixed `examples/Counter.tsx` only, and re-ran the spec | 2-line clamp; 10/10 tests pass | 0.198 |
+| | | | **Total** | **≈ 5.6 of 40** |
 
 ## How the blind rounds were kept honest
 

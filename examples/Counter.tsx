@@ -34,12 +34,12 @@ export const Counter: React.FC<CounterProps> = ({
 
   const decrement = () => {
     if (disabled || count <= min) return;
-    update(count - step);
+    update(Math.max(count - step, min));
   };
 
   const increment = () => {
     if (disabled || count >= max) return;
-    update(count + step);
+    update(Math.min(count + step, max));
   };
 
   const reset = () => {
