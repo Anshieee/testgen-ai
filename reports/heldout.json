@@ -57,6 +57,6 @@
     "correct": 1,
     "pending": 6,
     "wrong": 5,
-    "note": "Frozen at heldout-freeze-5 (numeric and text-field rules included). All 5 flawed tests FAILED rather than passing: typing done as a click, Enter never pressed, the input clicked instead of the Search button, and two fixtures in which the clear button never renders. The text-field rules did not apply: they required a length limit. Bob attributed all 5 to the tool."
+    "note": "Frozen at heldout-freeze-5. As recorded through Bob: 1 correct, 6 pending, 5 flawed, and all 5 FAILED rather than passing (typing done as a click, Enter never pressed, the input clicked instead of the Search button, two fixtures in which the clear button never renders). Found afterwards: Bob's MCP server had been running since before the freeze and served older rules; regenerated with the frozen rules the result is 2 correct, 6 pending, 4 flawed (all failing). The MCP server now reloads the rules on every call and reports the commit they come from. Fixed generically (text fields without a length limit, elements revealed by typing, Enter key, callback arguments from the text state, exact quoted labels): now 11/12, 1 honestly pending."
   }
 ]

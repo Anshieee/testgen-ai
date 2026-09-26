@@ -17,9 +17,34 @@ import { spawn, ChildProcess } from 'child_process';
 import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
-import { ComponentParser } from './component-parser';
-import { TestGenerator } from './test-generator';
-import { readFixtures, clearFixtureCache } from './fixture-reader';
+import { spawnSync } from 'child_process';
+import type * as ParserMod from './component-parser';
+import type * as GeneratorMod from './test-generator';
+import type * as FixturesMod from './fixture-reader';
+
+/**
+ * Load TestGenAI's modules fresh on every tool call. The server is a
+ * long-lived process: without this it keeps serving the rules it compiled
+ * at startup even after src/ changes (found in held-out round 6, where
+ * Bob's server was running rules older than the frozen tag).
+ */
+function fresh<T>(mod: string): T {
+  const self = path.resolve(__filename);
+  for (const k of Object.keys(require.cache)) {
+    if (k.startsWith(__dirname + path.sep) && path.resolve(k) !== self) delete require.cache[k];
+  }
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  return require(mod) as T;
+}
+
+/** The commit the rules come from, plus "+changes" when src/ is dirty. */
+function rulesVersion(): string {
+  const cwd = path.resolve(__dirname, '..');
+  const sha = spawnSync('git', ['rev-parse', '--short', 'HEAD'], { cwd, encoding: 'utf-8' }).stdout?.trim();
+  if (!sha) return 'unknown';
+  const dirty = spawnSync('git', ['status', '--porcelain', '--', 'src'], { cwd, encoding: 'utf-8' }).stdout?.trim();
+  return dirty ? `${sha}+changes` : sha;
+}
 
 // stdout carries the MCP protocol; anything else must go to stderr.
 console.log = (...a: unknown[]) => console.error(...a);
@@ -98,6 +123,8 @@ server.registerTool(
   async ({ component }) => {
     try {
       const { tsx, name } = componentPaths(component);
+      const { ComponentParser } = fresh<typeof ParserMod>('./component-parser');
+      const { readFixtures, clearFixtureCache } = fresh<typeof FixturesMod>('./fixture-reader');
       const a = new ComponentParser().parseComponent(tsx);
       const lines: string[] = [`# ${name}`, ''];
       lines.push(`Props: ${a.props.map(p => `${p.name}${p.optional ? '?' : ''}: ${p.type}`).join('; ') || '(none)'}`);
@@ -146,7 +173,7 @@ server.registerTool(
     try {
       const p = componentPaths(component, story);
       if (!fs.existsSync(p.story)) throw new Error(`story not found: ${p.story}`);
-      clearFixtureCache();
+      const { TestGenerator } = fresh<typeof GeneratorMod>('./test-generator');
       const gen = new TestGenerator('tests/e2e');
       const r = await gen.generateTestsForComponent(p.tsx, p.story);
       const rows: string[] = [];
@@ -156,7 +183,7 @@ server.registerTool(
         else rows.push(`PENDING  ${m[3].replace(/\\'/g, "'")}`);
       }
       const head = [
-        `Wrote tests/e2e/${r.fileName} in ${r.durationMs} ms`,
+        `Wrote tests/e2e/${r.fileName} in ${r.durationMs} ms (rules at ${rulesVersion()})`,
         `${r.implemented.length} of ${r.implemented.length + r.deferred.length} criteria asserted, ${r.deferred.length} pending (test.fixme).`,
         gen.lastFixture?.added ? `Added harness fixtures from prop types: variants ${gen.lastFixture.variants.join(', ')}.` : null,
         '',
