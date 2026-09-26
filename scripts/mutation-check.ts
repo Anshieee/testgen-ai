@@ -44,6 +44,11 @@ export const MUTATIONS: Mutation[] = [
   { component: 'Modal', description: 'cancel button confirms instead of closing', find: 'data-testid="modal-cancel-btn"\n            onClick={onClose}', replace: 'data-testid="modal-cancel-btn"\n            onClick={onConfirm}' },
   { component: 'Pagination', description: 'Next skips a page', find: 'onPageChange(currentPage + 1);', replace: 'onPageChange(currentPage + 2);' },
   { component: 'Pagination', description: 'Previous enabled on the first page', find: 'const canPrevious = currentPage > 1;', replace: 'const canPrevious = currentPage > 0;' },
+  // Planted before Bob wrote tests for Pagination's pending layout criteria (bob_sessions/04).
+  { component: 'Pagination', description: 'leading ellipsis never shown when pages are skipped', find: '{startPage > 2 && <span className="ellipsis">...</span>}', replace: '' },
+  { component: 'Pagination', description: 'last page button missing when the window ends early', find: '{endPage < totalPages && (', replace: '{false && (' },
+  { component: 'Pagination', description: 'window shows 7 page numbers instead of 5', find: 'const maxVisible = 5;', replace: 'const maxVisible = 7;' },
+  { component: 'Pagination', description: 'window starts at the current page instead of centring on it', find: 'currentPage - Math.floor(maxVisible / 2)', replace: 'currentPage' },
   { component: 'Stepper', description: 'Previous not disabled on the first step', find: 'disabled={currentIndex === 0}', replace: 'disabled={false}' },
   { component: 'Stepper', description: 'current step also marked completed', find: 'const isCompleted = (index: number) => index < currentIndex;', replace: 'const isCompleted = (index: number) => index <= currentIndex;' },
   { component: 'Tabs', description: 'disabled tabs can be activated', find: 'if (!tab?.disabled) {', replace: 'if (true) {' },

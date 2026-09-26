@@ -2251,6 +2251,10 @@ function precondition(ctx: Ctx): string {
 function preconditionNamesVariant(ctx: Ctx, variant: string): boolean {
   const pre = precondition(ctx);
   if (!pre) return true;
+  // "after clearing", "once the user types": an action, not a fixture state
+  if (/^(clearing|clicking|typing|entering|selecting|submitting|opening|closing|toggling|pressing|hovering|dragging|scrolling)\b|\b(user|they|you)\s+\w+s\b/.test(pre) || /^after\b/.test(ctx.c.slice(ctx.c.search(/\b(?:when|while|after|once|if|until)\b/)))) return false;
+  // "... even when there is existing text": a second condition nobody set up
+  if (/\b(even when|even if|and when|while|with existing|when there is)\b/.test(pre)) return false;
   const v = canon(variant);
   const props = variants(ctx).find(x => x.name === variant)?.props ?? {};
   const set = Object.keys(props).filter(k => props[k] !== 'spy');
@@ -2270,7 +2274,7 @@ rule('is-disabled', ctx => {
   // "X is disabled when the value reaches the maximum": a fixture chosen for
   // the word "disabled" in the claim does not establish that condition, and
   // would pass while proving nothing about it. Unknown precondition: pending.
-  if (variant !== 'default' && !preconditionNamesVariant(ctx, variant)) return null;
+  if (!preconditionNamesVariant(ctx, variant) && (variant !== 'default' || /\b(after|once)\b/.test(ctx.c))) return null;
   const lines = [`await expect(${loc(ctx, el)}).toBeDisabled();`];
   if (has(ctx, cannotClick)) {
     // A forced click on the disabled control must change nothing observable.
@@ -2486,8 +2490,20 @@ rule('callback', ctx => {
 
   const t = `page.locator('${sel(ctx, target)}:not([disabled])')${isDyn(target) ? '.first()' : ''}`;
   const lines = [...pre];
+  const typed = target.tag === 'textarea' || (target.tag === 'input' && !/checkbox|radio|file|submit|button/.test(inputType(target)));
   if (inputType(target) === 'checkbox') lines.push(`await ${t}.check();`);
-  else lines.push(`await ${t}.click();`);
+  else if (typed) {
+    // Text fields fire their callbacks on input, not on click.
+    if (!target.events.onChange && !target.events.onInput) return null;
+    lines.push(`await ${t}.pressSequentially('abc');`);
+    if (has(ctx, /every keystroke|each keystroke|each character|every character/)) {
+      lines.push(`expect((await callNames(page)).filter(n => n === '${cb}')).toHaveLength(3);`);
+    }
+    if (has(ctx, /with (the )?(current|new|typed|entered|updated) (value|text)/)) {
+      // each call carries the field's value at that moment
+      lines.push(`expect((await callArgs(page, '${cb}')).map(a => a[0])).toEqual(${has(ctx, /every keystroke|each keystroke|each character|every character/) ? `['a', 'ab', 'abc']` : `expect.arrayContaining(['abc'])`});`);
+    }
+  } else lines.push(`await ${t}.click();`);
 
   const idArg = /\bwith (the )?(\w+ )?(id|data|row|option|item|selected)\b/.test(ctx.c) && isDyn(target) && /\$\{\w+\.id\}$/.test(target.testId!.raw);
   if (idArg) {
@@ -2537,12 +2553,23 @@ rule('prevent-when-blocked', ctx => {
   const variant = variantWith(ctx, blocker, v => v === 'true');
   // Without a recording spy in that variant, "not called" could never fail.
   if (!variant || !variantSpies(ctx, variant, cb)) return null;
-  const target = ctx.els.find(e => addressable(e) && firesOf(e).includes(cb) && e.events.onClick);
+  if (!preconditionNamesVariant(ctx, variant)) return null;
+  const firing = ctx.els.filter(e => addressable(e) && firesOf(e).includes(cb));
+  // The element the criterion names ("the textarea cannot be edited"), not
+  // just any element that happens to fire the callback.
+  const target = best(ctx, firing, 1, new Set([...ctx.w].filter(w => !ctx.compWords.has(w))));
   if (!target) return null;
   const pre = reveal(ctx, target);
   if (pre === null) return null;
   const t = isDyn(target) ? `${loc(ctx, target, 'all')}.first()` : loc(ctx, target);
-  return { variant, lines: [...pre, `await ${t}.click({ force: true });`, calledLine(cb, true)] };
+  const typed = target.tag === 'textarea' || (target.tag === 'input' && !/checkbox|radio|file|submit|button/.test(inputType(target)));
+  const act = typed
+    ? `await ${t}.pressSequentially('abc').catch(() => {}); // a disabled field refuses input`
+    : target.events.onClick
+      ? `await ${t}.click({ force: true });`
+      : null;
+  if (!act) return null;
+  return { variant, lines: [...pre, act, calledLine(cb, true)] };
 });
 
 /**

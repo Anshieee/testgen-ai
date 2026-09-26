@@ -1,0 +1,25 @@
+{
+  "testDir": "tests/e2e",
+  "caught": 2,
+  "total": 2,
+  "results": [
+    {
+      "component": "Tooltip",
+      "description": "delay prop ignored (always 200ms)",
+      "caught": true,
+      "by": [
+        "Tooltip appears on mouse enter after delay",
+        "Delay can be customized via delay prop"
+      ]
+    },
+    {
+      "component": "Tooltip",
+      "description": "tooltip does not hide on mouse leave",
+      "caught": true,
+      "by": [
+        "Tooltip disappears on mouse leave",
+        "Multiple hover events handled correctly"
+      ]
+    }
+  ]
+}

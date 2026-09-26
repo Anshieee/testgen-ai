@@ -1,0 +1,255 @@
+{
+  "component": "Counter",
+  "spec": "tests/r4/Counter.spec.ts",
+  "mutants": [
+    {
+      "id": 1,
+      "op": "number changed",
+      "line": 19,
+      "before": "initialValue = 0,",
+      "after": "initialValue = 1,",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 2,
+      "op": "number changed",
+      "line": 20,
+      "before": "min = 0,",
+      "after": "min = 1,",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 3,
+      "op": "number changed",
+      "line": 21,
+      "before": "max = 10,",
+      "after": "max = 11,",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 4,
+      "op": "number changed",
+      "line": 22,
+      "before": "step = 1,",
+      "after": "step = 2,",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 5,
+      "op": "state update skipped",
+      "line": 31,
+      "before": "setCount(next);",
+      "after": "((..._args: unknown[]) => undefined)(next);",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 6,
+      "op": "callback not called",
+      "line": 32,
+      "before": "onChange?.(next);",
+      "after": "((..._args: unknown[]) => undefined)?.(next);",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 7,
+      "op": "callback argument wrong",
+      "line": 32,
+      "before": "onChange?.(next);",
+      "after": "onChange?.(undefined as any);",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 8,
+      "op": "guard removed",
+      "line": 36,
+      "before": "if (disabled || count <= min) return;",
+      "after": "if (false) return;",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 9,
+      "op": "comparison off by one",
+      "line": 36,
+      "before": "if (disabled || count <= min) return;",
+      "after": "if (disabled || count < min) return;",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 10,
+      "op": "guard removed",
+      "line": 41,
+      "before": "if (disabled || count >= max) return;",
+      "after": "if (false) return;",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 11,
+      "op": "comparison off by one",
+      "line": 41,
+      "before": "if (disabled || count >= max) return;",
+      "after": "if (disabled || count > max) return;",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 12,
+      "op": "guard removed",
+      "line": 46,
+      "before": "if (disabled) return;",
+      "after": "if (false) return;",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 13,
+      "op": "comparison off by one",
+      "line": 51,
+      "before": "const atMin = count <= min;",
+      "after": "const atMin = count < min;",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 14,
+      "op": "comparison off by one",
+      "line": 52,
+      "before": "const atMax = count >= max;",
+      "after": "const atMax = count > max;",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 15,
+      "op": "ternary branches swapped",
+      "line": 57,
+      "before": "className={`counter${disabled ? ' counter-disabled' : ''}`}",
+      "after": "className={`counter${disabled ? '' : ' counter-disabled'}`}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 16,
+      "op": "disabled never set",
+      "line": 64,
+      "before": "disabled={disabled || atMin}",
+      "after": "disabled={false}",
+      "killed": true,
+      "killedBy": [
+        "The decrement button is disabled when the value reaches the minimum"
+      ]
+    },
+    {
+      "id": 17,
+      "op": "disabled condition dropped",
+      "line": 64,
+      "before": "disabled={disabled || atMin}",
+      "after": "disabled={atMin}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 18,
+      "op": "disabled condition dropped",
+      "line": 64,
+      "before": "disabled={disabled || atMin}",
+      "after": "disabled={disabled}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 19,
+      "op": "ternary branches swapped",
+      "line": 65,
+      "before": "className={`counter-btn${atMin ? ' counter-btn-disabled' : ''}`}",
+      "after": "className={`counter-btn${atMin ? '' : ' counter-btn-disabled'}`}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 20,
+      "op": "disabled never set",
+      "line": 83,
+      "before": "disabled={disabled || atMax}",
+      "after": "disabled={false}",
+      "killed": true,
+      "killedBy": [
+        "The increment button is disabled when the value reaches the maximum"
+      ]
+    },
+    {
+      "id": 21,
+      "op": "disabled condition dropped",
+      "line": 83,
+      "before": "disabled={disabled || atMax}",
+      "after": "disabled={atMax}",
+      "killed": true,
+      "killedBy": [
+        "The increment button is disabled when the value reaches the maximum"
+      ]
+    },
+    {
+      "id": 22,
+      "op": "disabled condition dropped",
+      "line": 83,
+      "before": "disabled={disabled || atMax}",
+      "after": "disabled={disabled}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 23,
+      "op": "ternary branches swapped",
+      "line": 84,
+      "before": "className={`counter-btn${atMax ? ' counter-btn-disabled' : ''}`}",
+      "after": "className={`counter-btn${atMax ? '' : ' counter-btn-disabled'}`}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 24,
+      "op": "disabled never set",
+      "line": 94,
+      "before": "disabled={disabled}",
+      "after": "disabled={false}",
+      "killed": false,
+      "killedBy": []
+    }
+  ],
+  "tests": [
+    {
+      "title": "The increment button is disabled when the value reaches the maximum",
+      "baseline": "passed",
+      "kills": 2
+    },
+    {
+      "title": "The decrement button is disabled when the value reaches the minimum",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Incrementing calls the onChange callback with the new value",
+      "baseline": "failed",
+      "kills": 0
+    },
+    {
+      "title": "Decrementing calls the onChange callback with the new value",
+      "baseline": "failed",
+      "kills": 0
+    }
+  ],
+  "score": {
+    "killed": 3,
+    "total": 24
+  },
+  "unproven": []
+}

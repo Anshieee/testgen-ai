@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { TestGenerator } from './test-generator';
 import { writeReport } from './report';
+import { verify } from './auto-mutate';
 
 const args = process.argv.slice(2);
 
@@ -21,6 +22,8 @@ async function main() {
     await handleGenerate();
   } else if (command === 'batch') {
     await handleBatch();
+  } else if (command === 'verify') {
+    handleVerify();
   } else if (command === 'report') {
     handleReport();
   } else if (command === 'version' || command === '-v') {
@@ -105,6 +108,34 @@ async function handleBatch() {
   }
 }
 
+function handleVerify() {
+  const component = args[1];
+  const testDir = args[2] || 'tests/e2e';
+  const max = Number(process.env.TESTGEN_MAX_MUTANTS || 30);
+  if (!component) {
+    console.error('❌ Usage: testgen verify <Component> [testDir]');
+    process.exit(1);
+  }
+  console.log(`🧬 Verifying ${testDir}/${component}.spec.ts against mutants derived from examples/${component}.tsx\n`);
+  const result = verify({ root: process.cwd(), component, testDir, max, log: s => console.log('  ' + s) });
+  const suffix = testDir === 'tests/e2e' ? '' : `-${path.basename(testDir)}`;
+  const out = path.join('reports', `verify-${component}${suffix}.json`);
+  fs.mkdirSync('reports', { recursive: true });
+  fs.writeFileSync(out, JSON.stringify(result, null, 2));
+  console.log(`\n   ${result.score.killed}/${result.score.total} mutants killed`);
+  if (result.unproven.length) {
+    console.log(`   ⚠️  ${result.unproven.length} passing test(s) killed no mutant (unproven):`);
+    result.unproven.forEach(t => console.log(`      - ${t}`));
+  }
+  if (result.suspects.length) {
+    console.log(`   🚩 ${new Set(result.suspects.map(x => x.test)).size} passing test(s) claim something a surviving mutant deleted:`);
+    for (const x of result.suspects) {
+      console.log(`      - "${x.test}" says "${x.word}", but still passes with \`${x.identifier}\` removed (mutant #${x.mutant}, ${x.op}, line ${x.line})`);
+    }
+  }
+  console.log(`   Report: ${out}\n`);
+}
+
 function handleReport() {
   const out = args[1] || 'reports/index.html';
   const summary = writeReport({
@@ -129,6 +160,7 @@ Usage: testgen <command> [options]
 Commands:
   generate <component> <story> [output]   Generate tests for a single component
   batch [components] [stories] [output]   Generate tests in batch mode
+  verify <Component> [testDir]             Auto-derived mutants: which tests catch real bugs
   report [out.html]                        HTML report: criteria, rules, results, bugs caught
   version, -v                              Show version
   help, -h                                 Show this help

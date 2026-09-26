@@ -1,0 +1,134 @@
+{
+  "component": "Toggle",
+  "spec": "tests/e2e/Toggle.spec.ts",
+  "mutants": [
+    {
+      "id": 1,
+      "op": "guard removed",
+      "line": 19,
+      "before": "if (disabled) return;",
+      "after": "if (false) return;",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 2,
+      "op": "state update skipped",
+      "line": 21,
+      "before": "setChecked(next);",
+      "after": "((..._args: unknown[]) => undefined)(next);",
+      "killed": true,
+      "killedBy": [
+        "Clicking the toggle switch flips the state from \"Off\" to \"On\"",
+        "Clicking the toggle switch again flips the state back from \"On\" to \"Off\"",
+        "The switch button has `aria-checked` set to `false` when off and `true` when on",
+        "The switch button has the class `toggle-on` when checked and no such class when unchecked"
+      ]
+    },
+    {
+      "id": 3,
+      "op": "callback not called",
+      "line": 22,
+      "before": "onChange?.(next);",
+      "after": "((..._args: unknown[]) => undefined)?.(next);",
+      "killed": true,
+      "killedBy": [
+        "Clicking the toggle calls the `onChange` callback with the new boolean value"
+      ]
+    },
+    {
+      "id": 4,
+      "op": "callback argument wrong",
+      "line": 22,
+      "before": "onChange?.(next);",
+      "after": "onChange?.(undefined as any);",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 5,
+      "op": "disabled never set",
+      "line": 34,
+      "before": "disabled={disabled}",
+      "after": "disabled={false}",
+      "killed": true,
+      "killedBy": [
+        "The toggle switch is disabled and cannot be clicked when the `disabled` prop is true",
+        "A disabled toggle does not call `onChange` when interacted with"
+      ]
+    },
+    {
+      "id": 6,
+      "op": "ternary branches swapped",
+      "line": 39,
+      "before": "{checked ? 'On' : 'Off'}",
+      "after": "{checked ? 'Off' : 'On'}",
+      "killed": true,
+      "killedBy": [
+        "Toggle renders with `data-testid=\"toggle-state\"` showing \"Off\" by default",
+        "Toggle renders with `data-testid=\"toggle-state\"` showing \"On\" when the `checked` prop is true",
+        "Clicking the toggle switch flips the state from \"Off\" to \"On\"",
+        "Clicking the toggle switch again flips the state back from \"On\" to \"Off\""
+      ]
+    }
+  ],
+  "tests": [
+    {
+      "title": "Toggle renders with the provided label text visible",
+      "baseline": "passed",
+      "kills": 0
+    },
+    {
+      "title": "Toggle renders with `data-testid=\"toggle-state\"` showing \"Off\" by default",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Toggle renders with `data-testid=\"toggle-state\"` showing \"On\" when the `checked` prop is true",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Clicking the toggle switch flips the state from \"Off\" to \"On\"",
+      "baseline": "passed",
+      "kills": 2
+    },
+    {
+      "title": "Clicking the toggle switch again flips the state back from \"On\" to \"Off\"",
+      "baseline": "passed",
+      "kills": 2
+    },
+    {
+      "title": "Clicking the toggle calls the `onChange` callback with the new boolean value",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "The switch button has `aria-checked` set to `false` when off and `true` when on",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "The switch button has the class `toggle-on` when checked and no such class when unchecked",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "The toggle switch is disabled and cannot be clicked when the `disabled` prop is true",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "A disabled toggle does not call `onChange` when interacted with",
+      "baseline": "passed",
+      "kills": 1
+    }
+  ],
+  "score": {
+    "killed": 4,
+    "total": 6
+  },
+  "unproven": [
+    "Toggle renders with the provided label text visible"
+  ]
+}

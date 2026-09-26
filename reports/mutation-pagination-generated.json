@@ -1,0 +1,49 @@
+{
+  "testDir": "tests/e2e",
+  "caught": 3,
+  "total": 6,
+  "results": [
+    {
+      "component": "Pagination",
+      "description": "Next skips a page",
+      "caught": true,
+      "by": [
+        "Next button navigates to next page when enabled"
+      ]
+    },
+    {
+      "component": "Pagination",
+      "description": "Previous enabled on the first page",
+      "caught": true,
+      "by": [
+        "Previous button is disabled when on first page"
+      ]
+    },
+    {
+      "component": "Pagination",
+      "description": "leading ellipsis never shown when pages are skipped",
+      "caught": false,
+      "by": []
+    },
+    {
+      "component": "Pagination",
+      "description": "last page button missing when the window ends early",
+      "caught": false,
+      "by": []
+    },
+    {
+      "component": "Pagination",
+      "description": "window shows 7 page numbers instead of 5",
+      "caught": false,
+      "by": []
+    },
+    {
+      "component": "Pagination",
+      "description": "window starts at the current page instead of centring on it",
+      "caught": true,
+      "by": [
+        "Previous button navigates to previous page when enabled"
+      ]
+    }
+  ]
+}

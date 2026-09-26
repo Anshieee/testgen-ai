@@ -1,0 +1,345 @@
+import * as fs from 'fs';
+import * as path from 'path';
+import { execSync } from 'child_process';
+import * as ts from 'typescript';
+
+/**
+ * `testgen verify`: does a test suite actually catch bugs in THIS component?
+ *
+ * Mutants are derived automatically from the component source with generic
+ * operators, so this works on components nobody has seen before and on any
+ * suite: generated, written by IBM Bob, or written by hand. Each mutant is
+ * one small, realistic defect. A mutant is killed when a test that passes on
+ * the original component fails on the mutant. A test that passes on the
+ * original but kills no mutant is reported as UNPROVEN: it would stay green
+ * whatever we broke.
+ *
+ * Mutation proves a test has teeth. It cannot prove the test checks the
+ * right thing (a test may fail for the wrong reason); that is what the
+ * criterion-by-criterion audit is for.
+ */
+
+export interface Mutant {
+  id: number;
+  op: string;
+  line: number;
+  before: string;
+  after: string;
+  start: number;
+  end: number;
+  replacement: string;
+  /** Identifiers the mutant removes or changes, e.g. ["atMax"] for `disabled || atMax` -> `disabled`. */
+  touched: string[];
+}
+
+/** A passing test whose title claims something that a surviving mutant deleted. */
+export interface Suspect {
+  test: string;
+  mutant: number;
+  op: string;
+  word: string;
+  identifier: string;
+  line: number;
+}
+
+export interface VerifyResult {
+  component: string;
+  spec: string;
+  mutants: (Omit<Mutant, 'start' | 'end' | 'replacement' | 'touched'> & { killed: boolean; killedBy: string[] })[];
+  tests: { title: string; baseline: 'passed' | 'failed'; kills: number }[];
+  score: { killed: number; total: number };
+  unproven: string[];
+  suspects: Suspect[];
+}
+
+// ---------------------------------------------------------------------------
+// operators
+// ---------------------------------------------------------------------------
+
+/** Index of the parenthesis that closes the one at `open`. */
+function closeParen(src: string, open: number): number {
+  let depth = 0;
+  for (let i = open; i < src.length; i++) {
+    const c = src[i];
+    if (c === '(') depth++;
+    else if (c === ')' && --depth === 0) return i;
+    else if (c === '"' || c === "'" || c === '`') {
+      const q = c;
+      for (i++; i < src.length && src[i] !== q; i++) if (src[i] === '\\') i++;
+    }
+  }
+  return -1;
+}
+
+/** Index of the brace that closes the one at `open`. */
+function closeBrace(src: string, open: number): number {
+  let depth = 0;
+  for (let i = open; i < src.length; i++) {
+    if (src[i] === '{') depth++;
+    else if (src[i] === '}' && --depth === 0) return i;
+  }
+  return -1;
+}
+
+function lineOf(src: string, idx: number): number {
+  return src.slice(0, idx).split('\n').length;
+}
+
+export function deriveMutants(src: string, max = 30): Mutant[] {
+  const out: Mutant[] = [];
+  const seen = new Set<string>();
+  const add = (op: string, start: number, end: number, replacement: string) => {
+    const key = `${start}:${end}:${replacement}`;
+    if (seen.has(key) || src.slice(start, end) === replacement) return;
+    seen.add(key);
+    const lineStart = src.lastIndexOf('\n', start) + 1;
+    const lineEnd = src.indexOf('\n', end) === -1 ? src.length : src.indexOf('\n', end);
+    const before = src.slice(lineStart, lineEnd).trim();
+    const after = (src.slice(lineStart, start) + replacement + src.slice(end, lineEnd)).trim();
+    // What the mutant takes away: identifiers present before but not after,
+    // plus the name being assigned when a number changes (max = 10 -> 11).
+    const ids = (x: string) => new Set(x.match(/[A-Za-z_]\w*/g) ?? []);
+    const gone = [...ids(src.slice(start, end))].filter(x => !ids(replacement).has(x));
+    const assigned = op === 'number changed' ? [src.slice(lineStart, start).match(/(\w+)\s*=\s*$/)?.[1] ?? ''] : [];
+    const touched = [...gone, ...assigned].filter(x => x && !/^(true|false|null|undefined|as|any|const|let|return|if)$/.test(x));
+    out.push({ id: out.length + 1, op, line: lineOf(src, start), before, after, start, end, replacement, touched });
+  };
+
+  // Where the component body starts: skip interfaces and imports.
+  const bodyStart = Math.max(0, src.search(/export\s+(const|function|default)/));
+
+  let m: RegExpExecArray | null;
+
+  // 1. callback never called: onX?.(args) / onX(args) outside JSX attributes
+  const cbCall = /(?<![=.\w])(on[A-Z]\w*)(\?\.)?\(/g;
+  while ((m = cbCall.exec(src)) !== null) {
+    if (m.index < bodyStart) continue;
+    const open = m.index + m[0].length - 1;
+    const close = closeParen(src, open);
+    if (close < 0) continue;
+    add('callback not called', m.index, m.index + m[1].length + (m[2]?.length ?? 0), '((..._args: unknown[]) => undefined)?.');
+    // 2. callback gets a wrong argument
+    const args = src.slice(open + 1, close).trim();
+    if (args) add('callback argument wrong', open + 1, close, 'undefined as any');
+  }
+
+  // 3. state setter never called: setX(...)
+  const setter = /(?<![\w.])(set[A-Z]\w*)\(/g;
+  while ((m = setter.exec(src)) !== null) {
+    if (m.index < bodyStart) continue;
+    if (/const\s*\[\s*\w+\s*,\s*$/.test(src.slice(Math.max(0, m.index - 40), m.index))) continue;
+    add('state update skipped', m.index, m.index + m[1].length, '((..._args: unknown[]) => undefined)');
+  }
+
+  // 4. setX(!x) -> setX(x): a toggle that no longer toggles
+  const toggle = /set[A-Z]\w*\(\s*(!)\s*\w+/g;
+  while ((m = toggle.exec(src)) !== null) {
+    if (m.index < bodyStart) continue;
+    const bang = m.index + m[0].indexOf('!');
+    add('toggle does not invert', bang, bang + 1, '');
+  }
+
+  // 5. conditional rendering inverted: {cond && (  /  {cond && <
+  const condRender = /\{\s*([^{}]+?)\s*&&\s*(?=[(<])/g;
+  while ((m = condRender.exec(src)) !== null) {
+    if (m.index < bodyStart) continue;
+    const condStart = m.index + m[0].indexOf(m[1]);
+    add('condition inverted', condStart, condStart + m[1].length, `!(${m[1]})`);
+  }
+
+  // 6. ternary branches swapped for literal text / classes: cond ? 'a' : 'b'
+  const ternary = /\?\s*('[^'\n]*'|"[^"\n]*")\s*:\s*('[^'\n]*'|"[^"\n]*")/g;
+  while ((m = ternary.exec(src)) !== null) {
+    if (m.index < bodyStart) continue;
+    add('ternary branches swapped', m.index, m.index + m[0].length, `? ${m[2]} : ${m[1]}`);
+  }
+
+  // 7. disabled={expr}: always enabled, and each || operand dropped
+  const disabled = /disabled=\{/g;
+  while ((m = disabled.exec(src)) !== null) {
+    const open = m.index + m[0].length - 1;
+    const close = closeBrace(src, open);
+    if (close < 0) continue;
+    const expr = src.slice(open + 1, close);
+    add('disabled never set', open + 1, close, 'false');
+    const parts = expr.split('||').map(x => x.trim());
+    if (parts.length > 1) {
+      parts.forEach((_, i) =>
+        add('disabled condition dropped', open + 1, close, parts.filter((__, j) => j !== i).join(' || '))
+      );
+    }
+  }
+
+  // 8. guard removed: if (cond) return;
+  const guard = /if\s*\(([^()]*(?:\([^()]*\)[^()]*)*)\)\s*return\b/g;
+  while ((m = guard.exec(src)) !== null) {
+    if (m.index < bodyStart) continue;
+    const condStart = m.index + m[0].indexOf('(') + 1;
+    add('guard removed', condStart, condStart + m[1].length, 'false');
+  }
+
+  // 9. off-by-one comparisons
+  const cmp = /(\w[\w.]*)\s*(<=|>=|<(?![=/>\w])|>(?![=]))\s*(\w[\w.]*)/g;
+  const flip: Record<string, string> = { '<=': '<', '>=': '>', '<': '<=', '>': '>=' };
+  while ((m = cmp.exec(src)) !== null) {
+    if (m.index < bodyStart) continue;
+    // only inside expressions (const/if/return/&&/?/=>), never in JSX tags
+    const lineStart = src.lastIndexOf('\n', m.index) + 1;
+    const line = src.slice(lineStart, src.indexOf('\n', m.index));
+    if (!/(const|let|if|return|&&|\?|=>)/.test(line) || /<\/?[A-Za-z]/.test(line.slice(0, m.index - lineStart + 1))) continue;
+    const opStart = m.index + m[0].indexOf(m[2], m[1].length);
+    add('comparison off by one', opStart, opStart + m[2].length, flip[m[2]]);
+  }
+
+  // 10. numeric constants and defaults nudged: = 5 / max = 5,
+  const num = /(\w+\s*=\s*)(\d+)(?=\s*[,;)\n])/g;
+  while ((m = num.exec(src)) !== null) {
+    if (m.index < bodyStart) continue;
+    const s = m.index + m[1].length;
+    add('number changed', s, s + m[2].length, String(Number(m[2]) + 1));
+  }
+
+  // Keep only mutants that still parse, so a kill is never just a syntax error.
+  const parses = (code: string) => {
+    const r = ts.transpileModule(code, {
+      reportDiagnostics: true,
+      compilerOptions: { jsx: ts.JsxEmit.React, target: ts.ScriptTarget.ES2020 },
+      fileName: 'm.tsx'
+    });
+    return !(r.diagnostics ?? []).length;
+  };
+  const valid = out.filter(x => parses(src.slice(0, x.start) + x.replacement + src.slice(x.end)));
+
+  // Spread the budget across operators rather than taking the first N.
+  const byOp = new Map<string, Mutant[]>();
+  for (const x of valid) byOp.set(x.op, [...(byOp.get(x.op) ?? []), x]);
+  const picked: Mutant[] = [];
+  while (picked.length < max && [...byOp.values()].some(v => v.length)) {
+    for (const v of byOp.values()) if (v.length && picked.length < max) picked.push(v.shift()!);
+  }
+  picked.sort((a, b) => a.start - b.start);
+  picked.forEach((x, i) => (x.id = i + 1));
+  return picked;
+}
+
+
+/**
+ * Lie detector: a passing test that names a concept ("maximum") and still
+ * passes when the code for that concept (atMax) is deleted does not test it.
+ */
+export function findSuspects(
+  component: string,
+  green: string[],
+  results: { id: number; op: string; line: number; killed: boolean }[],
+  mutants: Mutant[]
+): Suspect[] {
+  const STOP = new Set(('the a an is are be when then and or of to on in at by for with without it its this that ' +
+    'button value click clicking clicked shows show displays display renders render calls call callback ' +
+    'component prop props true false not does do after before again new every each one all can cannot ' +
+    // state adjectives are what a test asserts, not the condition it claims
+    'disabled enabled visible hidden active inactive selected checked unchecked open opened closed expanded collapsed focused').split(' '));
+  const split = (x: string) => x.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z]+/).filter(w => w.length >= 3);
+  const compWords = new Set(split(component));
+  const suspects: Suspect[] = [];
+  for (const t of green) {
+    const words = split(t).filter(w => !STOP.has(w) && !compWords.has(w));
+    for (const m of results.filter(r => !r.killed)) {
+      const mut = mutants.find(x => x.id === m.id)!;
+      for (const id of mut.touched) {
+        const parts = split(id).filter(p => !STOP.has(p) && !compWords.has(p));
+        const hit = words.find(w => parts.some(p => w === p || (p.length >= 3 && w.startsWith(p)) || (w.length >= 4 && p.startsWith(w))));
+        if (hit) {
+          suspects.push({ test: t, mutant: m.id, op: m.op, word: hit, identifier: id, line: m.line });
+          break;
+        }
+      }
+    }
+  }
+  // One reason per test: prefer a deleted condition over a changed number.
+  const best = new Map<string, Suspect>();
+  for (const x of suspects) {
+    const cur = best.get(x.test);
+    if (!cur || (cur.op === 'number changed' && x.op !== 'number changed')) best.set(x.test, x);
+  }
+  suspects.splice(0, suspects.length, ...best.values());
+  return suspects;
+}
+
+// ---------------------------------------------------------------------------
+// runner
+// ---------------------------------------------------------------------------
+
+function runSpec(root: string, testDir: string, spec: string, label: string): Map<string, 'passed' | 'failed'> {
+  const out = path.join(root, 'test-results', `verify-${label}.json`);
+  try {
+    execSync(`npx playwright test ${spec} --reporter=json --workers=4 --output=test-results/verify-${label}`, {
+      cwd: root,
+      stdio: 'ignore',
+      env: { ...process.env, TESTGEN_TEST_DIR: testDir, PLAYWRIGHT_JSON_OUTPUT_NAME: out },
+      timeout: 240_000
+    });
+  } catch {
+    /* failing tests exit non-zero */
+  }
+  const res = new Map<string, 'passed' | 'failed'>();
+  if (!fs.existsSync(out)) return res;
+  const walk = (s: any) => {
+    (s.suites ?? []).forEach(walk);
+    for (const sp of s.specs ?? []) {
+      for (const t of sp.tests) {
+        if (t.status === 'skipped') continue;
+        const r = t.results[t.results.length - 1];
+        res.set(sp.title, r?.status === 'passed' ? 'passed' : 'failed');
+      }
+    }
+  };
+  walk(JSON.parse(fs.readFileSync(out, 'utf-8')));
+  return res;
+}
+
+export function verify(opts: {
+  root: string;
+  component: string;
+  testDir: string;
+  max?: number;
+  log?: (s: string) => void;
+}): VerifyResult {
+  const log = opts.log ?? (() => {});
+  const file = path.join(opts.root, 'examples', `${opts.component}.tsx`);
+  const spec = `${opts.component}.spec.ts`;
+  const original = fs.readFileSync(file, 'utf-8');
+  const mutants = deriveMutants(original, opts.max ?? 30);
+  const label = `${opts.component}-${path.basename(opts.testDir)}`;
+
+  const baseline = runSpec(opts.root, opts.testDir, spec, label);
+  const green = [...baseline].filter(([, s]) => s === 'passed').map(([t]) => t);
+  log(`baseline: ${green.length} passing, ${baseline.size - green.length} failing; ${mutants.length} mutants`);
+
+  const kills = new Map<string, number>(green.map(t => [t, 0]));
+  const results: VerifyResult['mutants'] = [];
+  try {
+    for (const m of mutants) {
+      fs.writeFileSync(file, original.slice(0, m.start) + m.replacement + original.slice(m.end));
+      const r = runSpec(opts.root, opts.testDir, spec, label);
+      const by = green.filter(t => r.get(t) !== 'passed');
+      by.forEach(t => kills.set(t, (kills.get(t) ?? 0) + 1));
+      results.push({ id: m.id, op: m.op, line: m.line, before: m.before, after: m.after, killed: by.length > 0, killedBy: by });
+      log(`${by.length ? 'KILLED  ' : 'SURVIVED'} #${m.id} ${m.op} (line ${m.line})${by.length ? `  <- ${by[0]}` : ''}`);
+    }
+  } finally {
+    fs.writeFileSync(file, original);
+  }
+
+  const killed = results.filter(r => r.killed).length;
+
+  const suspects = findSuspects(opts.component, green, results, mutants);
+  return {
+    component: opts.component,
+    spec: path.join(opts.testDir, spec),
+    mutants: results,
+    tests: [...baseline].map(([title, s]) => ({ title, baseline: s, kills: kills.get(title) ?? 0 })),
+    score: { killed, total: results.length },
+    unproven: green.filter(t => (kills.get(t) ?? 0) === 0),
+    suspects
+  };
+}
