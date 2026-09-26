@@ -644,6 +644,162 @@ rule('state-text', ctx => {
   return null;
 });
 
+// --- lists built from a count, formatted values, cumulative and hover styling ------
+
+/** Numeric value of a length expression (literal or prop) in a variant. */
+function lengthValue(ctx: Ctx, expr: string, variant: string): number | null {
+  const e = expr.trim();
+  if (/^\d+$/.test(e)) return Number(e);
+  const aliases = ctx.a.jsx.propAliases ?? {};
+  const prop = aliases[e] ?? (propNames(ctx).includes(e) ? e : null);
+  if (!prop) return null;
+  const v = variants(ctx).find(x => x.name === variant)?.props[prop];
+  if (v !== undefined) return /^\d+$/.test(v) ? Number(v) : null;
+  const d = ctx.a.jsx.propDefaults[prop] ?? ctx.a.jsx.propDefaults[e];
+  return d !== undefined && /^\d+$/.test(d) ? Number(d) : null;
+}
+
+rule('item-count', ctx => {
+  if (!has(ctx, /number of|how many|\bcount\b|renders? \d+|\(default \d+\)/)) return null;
+  const pool = ctx.els.filter(e => isDyn(e) && e.map?.length);
+  const el = best(ctx, pool, 1);
+  if (!el) return null;
+  const pre = reveal(ctx, el);
+  if (pre === null) return null;
+  const variant = 'default';
+  const said = ctx.c.match(/\b(\d+)\b/);
+  const n = said ? Number(said[1]) : lengthValue(ctx, el.map!.length!, variant);
+  if (n === null) return null;
+  return { variant, lines: [...pre, `await expect(${loc(ctx, el, 'all')}).toHaveCount(${n});`] };
+});
+
+rule('template-text', ctx => {
+  const quote = [...ctx.raw.matchAll(/"([^"]*<[^>]+>[^"]*)"/g)].map(m => m[1])[0];
+  if (!quote) return null;
+  const qStatics = quote.split(/<[^>]+>/).map(x => x.replace(/\s+/g, ' '));
+  for (const el of ctx.els) {
+    if (!addressable(el)) continue;
+    for (const expr of el.ownInterpolations) {
+      const t = expr.match(/`([^`]*)`/);
+      if (!t) continue;
+      const exprs = [...t[1].matchAll(/\$\{([^}]+)\}/g)].map(m => m[1].trim());
+      const statics = t[1].split(/\$\{[^}]+\}/).map(x => x.replace(/\s+/g, ' '));
+      if (exprs.length !== qStatics.length - 1) continue;
+      if (statics.length !== qStatics.length || statics.some((x, i) => x !== qStatics[i])) continue;
+      const variant = 'default';
+      const parts: string[] = [];
+      statics.forEach((st, i) => {
+        parts.push(reEsc(st));
+        if (i < exprs.length) {
+          // State changes with interaction; only props have a value known up front.
+          const isState = ctx.stateNames.some(st => refs(exprs[i], st));
+          const known = isState ? null : lengthValue(ctx, exprs[i], variant);
+          parts.push(known !== null ? String(known) : '\\d+');
+        }
+      });
+      const re = `/^${parts.join('')}$/`;
+      const pre = reveal(ctx, el);
+      if (pre === null) return null;
+      const lines = [...pre];
+      if (has(ctx, ACT)) {
+        const states = ctx.stateNames.filter(st => exprs.some(x => refs(x, st)) || refs(expr, st));
+        const setters = states.map(st => ctx.a.jsx.setters[st]);
+        const trig = ctx.els.find(e => addressable(e) && e.events.onClick?.setters.some(x => setters.includes(x)));
+        if (!trig) return null;
+        if (isDyn(trig)) {
+          lines.push(`const items = ${loc(ctx, trig, 'all')};`, `const n = await items.count();`, `expect(n).toBeGreaterThan(0);`, `await items.nth(Math.min(2, n - 1)).click();`);
+        } else lines.push(`await ${loc(ctx, trig)}.click();`);
+      }
+      lines.push(`await expect(${loc(ctx, el)}).toHaveText(${re});`);
+      return { variant, lines };
+    }
+  }
+  return null;
+});
+
+/** Class named by the criterion (quoted, backticked or "(x class)"), or found by a root word. */
+function namedClassOn(ctx: Ctx, el: JsxElement): string | null {
+  const lits = el.classLiterals.filter(l => !l.cond.startsWith('!('));
+  const named = [...ctx.raw.matchAll(/[`"'(]([\w-]+)[`"')]|\b([\w]+-[\w-]+) class\b/g)].map(m => m[1] ?? m[2]);
+  const hit = lits.find(l => named.includes(l.cls));
+  if (hit) return hit.cls;
+  const roots = [...ctx.w].map(w => w.replace(/^(un|non)/, '')).filter(w => w.length > 3);
+  const byWord = lits.find(l => roots.some(r => l.cls.split(/[-_]/).includes(r)));
+  if (byWord) return byWord.cls;
+  return lits.length === 1 && has(ctx, /highlight|style|styling|fill/) ? lits[0].cls : null;
+}
+
+rule('cumulative-class', ctx => {
+  const upto = has(ctx, /\b(all|every) \w+ (before|preceding|up to|to the left of) (it|that|them)\b|\bup to and including\b/);
+  const after = has(ctx, /\b(after|following) (the )?(selected|clicked|chosen|current)\b/) && has(ctx, /\bun\w+|\bnot\b|\bempty\b/);
+  if (!upto && !after) return null;
+  if (has(ctx, /hover/)) return null;
+  const pool = ctx.els.filter(e => isDyn(e) && e.events.onClick && e.classLiterals.length);
+  const el = best(ctx, pool, 1) ?? (pool.length === 1 ? pool[0] : null);
+  if (!el) return null;
+  const cls = namedClassOn(ctx, el);
+  if (!cls) return null;
+  const pre = reveal(ctx, el);
+  if (pre === null) return null;
+  const re = `/\\b${reEsc(cls)}\\b/`;
+  const lines = [
+    ...pre,
+    `const items = ${loc(ctx, el, 'all')};`,
+    `const n = await items.count();`,
+    `expect(n).toBeGreaterThan(2);`,
+    `const k = n > 3 ? 2 : 1;`,
+    `await items.nth(k).click();`
+  ];
+  if (upto) lines.push(`for (let i = 0; i <= k; i++) await expect(items.nth(i)).toHaveClass(${re});`);
+  if (after) lines.push(`for (let i = k + 1; i < n; i++) await expect(items.nth(i)).not.toHaveClass(${re});`);
+  return { variant: 'default', lines };
+});
+
+rule('hover-preview', ctx => {
+  if (!has(ctx, /hover|mouse/)) return null;
+  const pool = ctx.els.filter(e => isDyn(e) && e.events.onMouseEnter?.setters.length && e.classLiterals.length);
+  const el = best(ctx, pool, 1) ?? (pool.length === 1 ? pool[0] : null);
+  if (!el) return null;
+  const cls = namedClassOn(ctx, el);
+  if (!cls) return null;
+  const pre = reveal(ctx, el);
+  if (pre === null) return null;
+  const re = `/\\b${reEsc(cls)}\\b/`;
+  const classes = `items.evaluateAll(els => els.map(e => e.className))`;
+  const lines = [...pre, `const items = ${loc(ctx, el, 'all')};`, `const n = await items.count();`, `expect(n).toBeGreaterThan(2);`, `const k = n > 3 ? 2 : 1;`];
+
+  const leaving = has(ctx, /mouse (away|out)|moving the mouse|mouse ?leave|leaves|un-?hover|revert/);
+  if (leaving) {
+    const leaveEl = ctx.els.find(e => e.events.onMouseLeave?.setters.length);
+    if (!leaveEl) return null;
+    lines.push(
+      `const before = await ${classes};`,
+      `await items.nth(k).hover();`,
+      `expect(await ${classes}).not.toEqual(before);`,
+      `const vp = page.viewportSize()!;`,
+      `await page.mouse.move(vp.width - 2, vp.height - 2);`,
+      `await expect.poll(() => ${classes}).toEqual(before);`
+    );
+    return { variant: 'default', lines };
+  }
+
+  lines.push(`await items.nth(k).hover();`);
+  if (has(ctx, /\b(all|every) \w+ (before|preceding|up to) (it|that)\b/)) {
+    lines.push(`for (let i = 0; i <= k; i++) await expect(items.nth(i)).toHaveClass(${re});`);
+  } else lines.push(`await expect(items.nth(k)).toHaveClass(${re});`);
+
+  if (has(ctx, /without chang|not chang|doesn't change|does not change/)) {
+    // The element showing the committed state (set by click, not by hover) must not change.
+    const clickSetters = el.events.onClick?.setters ?? [];
+    const committed = ctx.stateNames.filter(st => clickSetters.includes(ctx.a.jsx.setters[st]));
+    const shown = ctx.els.find(e => addressable(e) && !isDyn(e) && e.ownInterpolations.some(x => committed.some(st => refs(x, st))));
+    if (!shown) return null;
+    lines.splice(pre.length + 1, 0, `const committed = await ${loc(ctx, shown)}.textContent();`);
+    lines.push(`await expect(${loc(ctx, shown)}).toHaveText(committed ?? '');`);
+  }
+  return { variant: 'default', lines };
+});
+
 // --- quoted text ------------------------------------------------------------------
 rule('quoted-text', ctx => {
   const q = ctx.raw.match(/"([^"]+)"/);

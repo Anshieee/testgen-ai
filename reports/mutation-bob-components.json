@@ -1,0 +1,79 @@
+{
+  "testDir": "tests/e2e",
+  "caught": 7,
+  "total": 9,
+  "results": [
+    {
+      "component": "Toggle",
+      "description": "onChange never called",
+      "caught": true,
+      "by": [
+        "Clicking the toggle calls the `onChange` callback with the new boolean value"
+      ]
+    },
+    {
+      "component": "Toggle",
+      "description": "state text inverted (shows On when off)",
+      "caught": true,
+      "by": [
+        "Toggle renders with `data-testid=\"toggle-state\"` showing \"Off\" by default",
+        "Toggle renders with `data-testid=\"toggle-state\"` showing \"On\" when the `checked` prop is true",
+        "Clicking the toggle switch flips the state from \"Off\" to \"On\"",
+        "Clicking the toggle switch again flips the state back from \"On\" to \"Off\""
+      ]
+    },
+    {
+      "component": "Toggle",
+      "description": "aria-checked stuck at false",
+      "caught": true,
+      "by": [
+        "The switch button has `aria-checked` set to `false` when off and `true` when on"
+      ]
+    },
+    {
+      "component": "Toggle",
+      "description": "toggle-on class never applied",
+      "caught": true,
+      "by": [
+        "The switch button has the class `toggle-on` when checked and no such class when unchecked"
+      ]
+    },
+    {
+      "component": "Rating",
+      "description": "fill is off by one (clicked star not filled)",
+      "caught": true,
+      "by": [
+        "The clicked star and all stars before it receive the filled style (rating-star-filled class)",
+        "Hovering over a star highlights that star and all stars before it without changing the committed value"
+      ]
+    },
+    {
+      "component": "Rating",
+      "description": "hover highlight not cleared on mouse leave",
+      "caught": true,
+      "by": [
+        "Moving the mouse away from the stars reverts the highlight to the committed value"
+      ]
+    },
+    {
+      "component": "Rating",
+      "description": "empty-state text changed",
+      "caught": true,
+      "by": [
+        "Displays \"Not rated\" when no value has been selected"
+      ]
+    },
+    {
+      "component": "Rating",
+      "description": "onChange receives a 0-based index instead of the star value",
+      "caught": false,
+      "by": []
+    },
+    {
+      "component": "Rating",
+      "description": "read-only is ignored on click",
+      "caught": false,
+      "by": []
+    }
+  ]
+}

@@ -48,8 +48,8 @@ export interface JsxElement {
   classFromExpr: { prefix: string; expr: string }[];
   /** Conditions of enclosing {cond && (...)} / ternary branches. */
   conditions: string[];
-  /** Nearest enclosing {source.map((item) => ...)}. */
-  map: { source: string; item: string } | null;
+  /** Nearest enclosing {source.map((item) => ...)}; `length` for Array.from({ length }). */
+  map: { source: string; item: string; length?: string } | null;
 }
 
 export interface JsxFacts {
@@ -259,7 +259,7 @@ type ExprFrame = {
   end: number;
   cond: string | null;
   elseFrom: number | null;
-  map: { source: string; item: string } | null;
+  map: { source: string; item: string; length?: string } | null;
 };
 type Frame = ElFrame | ExprFrame;
 
@@ -470,7 +470,12 @@ export function analyseJsx(src: string, callbackNames: string[]): JsxFacts {
       let elseFrom: number | null = null;
       let mapInfo: ExprFrame['map'] = null;
       const mm = expr.match(/^([\w.?]+?)\??\.map\(\s*\(?\s*(\w+)/);
+      // Array.from({ length: n }, (_, i) => ...), [...Array(n)].map((_, i) => ...)
+      const fromLen =
+        expr.match(/^Array\.from\(\s*\{\s*length\s*:\s*([^},]+?)\s*\}\s*,\s*\(\s*\w+\s*,\s*(\w+)/) ??
+        expr.match(/^\[\s*\.\.\.\s*Array\(\s*([^)]+?)\s*\)\s*\]\s*\.map\(\s*\(\s*\w+\s*,\s*(\w+)/);
       if (mm) mapInfo = { source: mm[1], item: mm[2] };
+      else if (fromLen) mapInfo = { source: `Array(${fromLen[1]})`, item: fromLen[2], length: fromLen[1].trim() };
       else {
         const firstJsx = expr.search(/<[A-Za-z>]/);
         const head = expr.slice(0, firstJsx);

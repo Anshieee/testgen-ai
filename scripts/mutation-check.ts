@@ -48,7 +48,17 @@ export const MUTATIONS: Mutation[] = [
   { component: 'Stepper', description: 'current step also marked completed', find: 'const isCompleted = (index: number) => index < currentIndex;', replace: 'const isCompleted = (index: number) => index <= currentIndex;' },
   { component: 'Tabs', description: 'disabled tabs can be activated', find: 'if (!tab?.disabled) {', replace: 'if (true) {' },
   { component: 'Tooltip', description: 'delay prop ignored (always 200ms)', find: '}, delay);', replace: '}, 200);' },
-  { component: 'Tooltip', description: 'tooltip does not hide on mouse leave', find: '    setIsVisible(false);\n  };', replace: '  };' }
+  { component: 'Tooltip', description: 'tooltip does not hide on mouse leave', find: '    setIsVisible(false);\n  };', replace: '  };' },
+  // Components written by IBM Bob (Toggle: bob_sessions/01, Rating: bob_sessions/02)
+  { component: 'Toggle', description: 'onChange never called', find: 'onChange?.(next);', replace: '' },
+  { component: 'Toggle', description: 'state text inverted (shows On when off)', find: "{checked ? 'On' : 'Off'}", replace: "{checked ? 'Off' : 'On'}" },
+  { component: 'Toggle', description: 'aria-checked stuck at false', find: 'aria-checked={checked}', replace: 'aria-checked={false}' },
+  { component: 'Toggle', description: 'toggle-on class never applied', find: "className={checked ? 'toggle-on' : undefined}", replace: 'className={undefined}' },
+  { component: 'Rating', description: 'fill is off by one (clicked star not filled)', find: 'const isFilled = star <= filled;', replace: 'const isFilled = star < filled;' },
+  { component: 'Rating', description: 'hover highlight not cleared on mouse leave', find: '    setHovered(null);', replace: '' },
+  { component: 'Rating', description: 'empty-state text changed', find: "'Not rated'", replace: "'No rating'" },
+  { component: 'Rating', description: 'onChange receives a 0-based index instead of the star value', find: 'onChange?.(star);', replace: 'onChange?.(star - 1);' },
+  { component: 'Rating', description: 'read-only is ignored on click', find: 'if (readOnly || disabled) return;', replace: 'if (disabled) return;' }
 ];
 
 const root = path.resolve(__dirname, '..');
@@ -86,7 +96,9 @@ function run(spec: string): { passed: Set<string>; failed: Set<string> } {
 const clean: Record<string, Set<string>> = {};
 const results: { component: string; description: string; caught: boolean; by: string[] }[] = [];
 
-for (const m of MUTATIONS) {
+// TESTGEN_MUTATE_ONLY=Toggle,Rating limits the run to those components.
+const only = process.env.TESTGEN_MUTATE_ONLY?.split(',').map(x => x.trim()).filter(Boolean);
+for (const m of MUTATIONS.filter(x => !only || only.includes(x.component))) {
   const spec = `${m.component}.spec.ts`;
   if (!clean[m.component]) clean[m.component] = run(spec).passed;
   const file = path.join(root, 'examples', `${m.component}.tsx`);
