@@ -1,0 +1,250 @@
+{
+  "component": "Stepper",
+  "spec": "tests/bob/Stepper.spec.ts",
+  "mutants": [
+    {
+      "id": 1,
+      "op": "guard removed",
+      "line": 26,
+      "before": "if (disableNavigation) return;",
+      "after": "if (false) return;",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 2,
+      "op": "comparison off by one",
+      "line": 27,
+      "before": "if (index <= currentIndex || index === currentIndex + 1) {",
+      "after": "if (index < currentIndex || index === currentIndex + 1) {",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 3,
+      "op": "state update skipped",
+      "line": 28,
+      "before": "setActiveStep(stepId);",
+      "after": "((..._args: unknown[]) => undefined)(stepId);",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 4,
+      "op": "callback not called",
+      "line": 29,
+      "before": "onStepChange?.(stepId);",
+      "after": "((..._args: unknown[]) => undefined)?.(stepId);",
+      "killed": true,
+      "killedBy": [
+        "onStepChange receives the correct stepId when clicking a completed step"
+      ]
+    },
+    {
+      "id": 5,
+      "op": "callback argument wrong",
+      "line": 29,
+      "before": "onStepChange?.(stepId);",
+      "after": "onStepChange?.(undefined as any);",
+      "killed": true,
+      "killedBy": [
+        "onStepChange receives the correct stepId when clicking a completed step"
+      ]
+    },
+    {
+      "id": 6,
+      "op": "comparison off by one",
+      "line": 34,
+      "before": "if (currentIndex < steps.length - 1) {",
+      "after": "if (currentIndex <= steps.length - 1) {",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 7,
+      "op": "state update skipped",
+      "line": 36,
+      "before": "setActiveStep(nextStep.id);",
+      "after": "((..._args: unknown[]) => undefined)(nextStep.id);",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 8,
+      "op": "callback not called",
+      "line": 37,
+      "before": "onStepChange?.(nextStep.id);",
+      "after": "((..._args: unknown[]) => undefined)?.(nextStep.id);",
+      "killed": true,
+      "killedBy": [
+        "onStepChange is called when the Next button is clicked",
+        "onStepChange receives the correct stepId when the Next button is clicked"
+      ]
+    },
+    {
+      "id": 9,
+      "op": "callback argument wrong",
+      "line": 37,
+      "before": "onStepChange?.(nextStep.id);",
+      "after": "onStepChange?.(undefined as any);",
+      "killed": true,
+      "killedBy": [
+        "onStepChange receives the correct stepId when the Next button is clicked"
+      ]
+    },
+    {
+      "id": 10,
+      "op": "class dropped",
+      "line": 59,
+      "before": "className={`stepper-step ${isCurrent(index) ? 'active' : ''} ${",
+      "after": "className={`stepper-step  ${",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 11,
+      "op": "ternary branches swapped",
+      "line": 59,
+      "before": "className={`stepper-step ${isCurrent(index) ? 'active' : ''} ${",
+      "after": "className={`stepper-step ${isCurrent(index) ? '' : 'active'} ${",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 12,
+      "op": "class dropped",
+      "line": 59,
+      "before": "className={`stepper-step ${isCurrent(index) ? 'active' : ''} ${\n              isCompleted(index) ? 'completed' : ''\n            } ${step.status}`}",
+      "after": "className={`stepper-step ${isCurrent(index) ? 'active' : ''}  ${step.status}`}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 13,
+      "op": "ternary branches swapped",
+      "line": 60,
+      "before": "isCompleted(index) ? 'completed' : ''",
+      "after": "isCompleted(index) ? '' : 'completed'",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 14,
+      "op": "handler removed",
+      "line": 66,
+      "before": "onClick={() => handleStepClick(step.id, index)}",
+      "after": "onClick={undefined}",
+      "killed": true,
+      "killedBy": [
+        "onStepChange receives the correct stepId when clicking a completed step"
+      ]
+    },
+    {
+      "id": 15,
+      "op": "condition inverted",
+      "line": 67,
+      "before": "disabled={!disableNavigation && (index > currentIndex + 1 || index === currentIndex)}",
+      "after": "disabled={!(!disableNavigation) && (index > currentIndex + 1 || index === currentIndex)}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 16,
+      "op": "disabled never set",
+      "line": 67,
+      "before": "disabled={!disableNavigation && (index > currentIndex + 1 || index === currentIndex)}",
+      "after": "disabled={false}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 17,
+      "op": "rendered value dropped",
+      "line": 75,
+      "before": "{step.label}",
+      "after": "{null}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 18,
+      "op": "condition inverted",
+      "line": 78,
+      "before": "{index < steps.length - 1 && (",
+      "after": "{!(index < steps.length - 1) && (",
+      "killed": true,
+      "killedBy": [
+        "Connector lines appear between steps but not after the last step",
+        "Connector line for a completed step carries the \"completed\" class"
+      ]
+    },
+    {
+      "id": 19,
+      "op": "handler removed",
+      "line": 91,
+      "before": "onClick={handlePrev}",
+      "after": "onClick={undefined}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 20,
+      "op": "disabled never set",
+      "line": 92,
+      "before": "disabled={currentIndex === 0}",
+      "after": "disabled={false}",
+      "killed": false,
+      "killedBy": []
+    }
+  ],
+  "tests": [
+    {
+      "title": "onStepChange receives the correct stepId when clicking a completed step",
+      "baseline": "passed",
+      "kills": 3
+    },
+    {
+      "title": "onStepChange is called when the Next button is clicked",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "onStepChange receives the correct stepId when the Next button is clicked",
+      "baseline": "passed",
+      "kills": 2
+    },
+    {
+      "title": "Connector lines appear between steps but not after the last step",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Connector line for a completed step carries the \"completed\" class",
+      "baseline": "passed",
+      "kills": 1
+    }
+  ],
+  "score": {
+    "killed": 6,
+    "total": 20
+  },
+  "unproven": [],
+  "suspects": [
+    {
+      "test": "onStepChange receives the correct stepId when clicking a completed step",
+      "mutant": 12,
+      "op": "class dropped",
+      "word": "completed",
+      "identifier": "isCompleted",
+      "line": 59
+    },
+    {
+      "test": "Connector line for a completed step carries the \"completed\" class",
+      "mutant": 12,
+      "op": "class dropped",
+      "word": "completed",
+      "identifier": "isCompleted",
+      "line": 59
+    }
+  ]
+}

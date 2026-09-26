@@ -370,6 +370,11 @@ export function findSuspects(
     );
     for (const m of results.filter(r => !r.killed)) {
       const mut = mutants.find(x => x.id === m.id)!;
+      // A changed prop default says nothing about a test whose fixture sets
+      // that prop (Tooltip's delay = 200 -> 201 vs. a fixture with delay 600).
+      // Found by IBM Bob's audit of the lie detector (bob_sessions/10).
+      const props = testProps?.get(t);
+      if (m.op === 'number changed' && props && mut.touched.some(id => props[id] !== undefined)) continue;
       for (const id of mut.touched) {
         if (proven.has(id) || (concept(id) && proven.has(concept(id)))) continue;
         // Every distinctive part of the identifier must be named by the title:

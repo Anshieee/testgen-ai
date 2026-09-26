@@ -238,22 +238,5 @@
     "total": 11
   },
   "unproven": [],
-  "suspects": [
-    {
-      "test": "Tooltip appears on mouse enter after delay",
-      "mutant": 1,
-      "op": "number changed",
-      "word": "delay",
-      "identifier": "delay",
-      "line": 14
-    },
-    {
-      "test": "Delay can be customized via delay prop",
-      "mutant": 1,
-      "op": "number changed",
-      "word": "delay",
-      "identifier": "delay",
-      "line": 14
-    }
-  ]
+  "suspects": []
 }

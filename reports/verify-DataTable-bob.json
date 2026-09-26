@@ -1,0 +1,224 @@
+{
+  "component": "DataTable",
+  "spec": "tests/bob/DataTable.spec.ts",
+  "mutants": [
+    {
+      "id": 1,
+      "op": "state update skipped",
+      "line": 44,
+      "before": "setSelectedRows(new Set(sortedData.map((r) => r.id)));",
+      "after": "((..._args: unknown[]) => undefined)(new Set(sortedData.map((r) => r.id)));",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 2,
+      "op": "state update skipped",
+      "line": 46,
+      "before": "setSelectedRows(new Set());",
+      "after": "((..._args: unknown[]) => undefined)(new Set());",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 3,
+      "op": "state update skipped",
+      "line": 57,
+      "before": "setSelectedRows(newSelected);",
+      "after": "((..._args: unknown[]) => undefined)(newSelected);",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 4,
+      "op": "callback not called",
+      "line": 62,
+      "before": "onDelete?.(id);",
+      "after": "((..._args: unknown[]) => undefined)?.(id);",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 5,
+      "op": "callback argument wrong",
+      "line": 62,
+      "before": "onDelete?.(id);",
+      "after": "onDelete?.(undefined as any);",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 6,
+      "op": "handler removed",
+      "line": 72,
+      "before": "onClick={handleDeleteSelected}",
+      "after": "onClick={undefined}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 7,
+      "op": "disabled never set",
+      "line": 73,
+      "before": "disabled={selectedRows.size === 0}",
+      "after": "disabled={false}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 8,
+      "op": "handler removed",
+      "line": 87,
+      "before": "onChange={handleSelectAll}",
+      "after": "onChange={undefined}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 9,
+      "op": "comparison off by one",
+      "line": 88,
+      "before": "checked={selectedRows.size === sortedData.length && sortedData.length > 0}",
+      "after": "checked={selectedRows.size === sortedData.length && sortedData.length >= 0}",
+      "killed": true,
+      "killedBy": [
+        "Select-all checkbox is unchecked when the table is empty"
+      ]
+    },
+    {
+      "id": 10,
+      "op": "handler removed",
+      "line": 103,
+      "before": "onClick={() => onRowClick?.(row)}",
+      "after": "onClick={undefined}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 11,
+      "op": "callback not called",
+      "line": 103,
+      "before": "onClick={() => onRowClick?.(row)}",
+      "after": "onClick={() => ((..._args: unknown[]) => undefined)?.(row)}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 12,
+      "op": "callback argument wrong",
+      "line": 103,
+      "before": "onClick={() => onRowClick?.(row)}",
+      "after": "onClick={() => onRowClick?.(undefined as any)}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 13,
+      "op": "ternary branches swapped",
+      "line": 104,
+      "before": "className={selectedRows.has(row.id) ? 'selected' : ''}",
+      "after": "className={selectedRows.has(row.id) ? '' : 'selected'}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 14,
+      "op": "rendered value dropped",
+      "line": 115,
+      "before": "<td>{row.name}</td>",
+      "after": "<td>{null}</td>",
+      "killed": true,
+      "killedBy": [
+        "Name column renders the name of each row"
+      ]
+    },
+    {
+      "id": 15,
+      "op": "rendered value dropped",
+      "line": 116,
+      "before": "<td>{row.email}</td>",
+      "after": "<td>{null}</td>",
+      "killed": true,
+      "killedBy": [
+        "Email column renders the email of each row"
+      ]
+    },
+    {
+      "id": 16,
+      "op": "class dropped",
+      "line": 118,
+      "before": "<span data-testid={`status-${row.id}`} className={`status status-${row.status}`}>",
+      "after": "<span data-testid={`status-${row.id}`} className={`status status-`}>",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 17,
+      "op": "rendered value dropped",
+      "line": 119,
+      "before": "{row.status}",
+      "after": "{null}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 18,
+      "op": "callback not called",
+      "line": 128,
+      "before": "onDelete?.(row.id);",
+      "after": "((..._args: unknown[]) => undefined)?.(row.id);",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 19,
+      "op": "callback argument wrong",
+      "line": 128,
+      "before": "onDelete?.(row.id);",
+      "after": "onDelete?.(undefined as any);",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 20,
+      "op": "condition inverted",
+      "line": 140,
+      "before": "{sortedData.length === 0 && (",
+      "after": "{!(sortedData.length === 0) && (",
+      "killed": false,
+      "killedBy": []
+    }
+  ],
+  "tests": [
+    {
+      "title": "Select-all checkbox is unchecked when the table is empty",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Name column renders the name of each row",
+      "baseline": "passed",
+      "kills": 1
+    },
+    {
+      "title": "Email column renders the email of each row",
+      "baseline": "passed",
+      "kills": 1
+    }
+  ],
+  "score": {
+    "killed": 3,
+    "total": 20
+  },
+  "unproven": [],
+  "suspects": [
+    {
+      "test": "Select-all checkbox is unchecked when the table is empty",
+      "mutant": 8,
+      "op": "handler removed",
+      "word": "select",
+      "identifier": "handleSelectAll",
+      "line": 87
+    }
+  ]
+}

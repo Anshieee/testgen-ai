@@ -1,0 +1,237 @@
+{
+  "component": "FileUpload",
+  "spec": "tests/bob/FileUpload.spec.ts",
+  "mutants": [
+    {
+      "id": 1,
+      "op": "comparison off by one",
+      "line": 24,
+      "before": "if (!multiple && files.length > 1) {",
+      "after": "if (!multiple && files.length >= 1) {",
+      "killed": true,
+      "killedBy": [
+        "onError receives the file-size error message string when file is too large",
+        "onUpload is called with the actual file array"
+      ]
+    },
+    {
+      "id": 2,
+      "op": "state update skipped",
+      "line": 25,
+      "before": "setError('Multiple files not allowed');",
+      "after": "((..._args: unknown[]) => undefined)('Multiple files not allowed');",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 3,
+      "op": "callback not called",
+      "line": 26,
+      "before": "onError?.('Multiple files not allowed');",
+      "after": "((..._args: unknown[]) => undefined)?.('Multiple files not allowed');",
+      "killed": true,
+      "killedBy": [
+        "onError receives \"Multiple files not allowed\" as its argument when multiple files dropped on single-file zone"
+      ]
+    },
+    {
+      "id": 4,
+      "op": "callback argument wrong",
+      "line": 26,
+      "before": "onError?.('Multiple files not allowed');",
+      "after": "onError?.(undefined as any);",
+      "killed": true,
+      "killedBy": [
+        "onError receives \"Multiple files not allowed\" as its argument when multiple files dropped on single-file zone"
+      ]
+    },
+    {
+      "id": 5,
+      "op": "comparison off by one",
+      "line": 32,
+      "before": "if (file.size > maxSize) {",
+      "after": "if (file.size >= maxSize) {",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 6,
+      "op": "state update skipped",
+      "line": 33,
+      "before": "setError(`File size exceeds ${maxSize} bytes`);",
+      "after": "((..._args: unknown[]) => undefined)(`File size exceeds ${maxSize} bytes`);",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 7,
+      "op": "callback not called",
+      "line": 34,
+      "before": "onError?.(`File size exceeds ${maxSize} bytes`);",
+      "after": "((..._args: unknown[]) => undefined)?.(`File size exceeds ${maxSize} bytes`);",
+      "killed": true,
+      "killedBy": [
+        "onError receives the file-size error message string when file is too large"
+      ]
+    },
+    {
+      "id": 8,
+      "op": "callback argument wrong",
+      "line": 34,
+      "before": "onError?.(`File size exceeds ${maxSize} bytes`);",
+      "after": "onError?.(undefined as any);",
+      "killed": true,
+      "killedBy": [
+        "onError receives the file-size error message string when file is too large"
+      ]
+    },
+    {
+      "id": 9,
+      "op": "state update skipped",
+      "line": 46,
+      "before": "setSelectedFiles(fileArray);",
+      "after": "((..._args: unknown[]) => undefined)(fileArray);",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 10,
+      "op": "callback not called",
+      "line": 48,
+      "before": "onUpload(fileArray);",
+      "after": "((..._args: unknown[]) => undefined)?.(fileArray);",
+      "killed": true,
+      "killedBy": [
+        "onUpload is called with the actual file array"
+      ]
+    },
+    {
+      "id": 11,
+      "op": "callback argument wrong",
+      "line": 48,
+      "before": "onUpload(fileArray);",
+      "after": "onUpload(undefined as any);",
+      "killed": true,
+      "killedBy": [
+        "onUpload is called with the actual file array"
+      ]
+    },
+    {
+      "id": 12,
+      "op": "class dropped",
+      "line": 82,
+      "before": "className={`drop-zone ${isDragging ? 'dragging' : ''}`}",
+      "after": "className={`drop-zone `}",
+      "killed": true,
+      "killedBy": [
+        "Drop zone loses the \"dragging\" class when the drag leaves"
+      ]
+    },
+    {
+      "id": 13,
+      "op": "ternary branches swapped",
+      "line": 82,
+      "before": "className={`drop-zone ${isDragging ? 'dragging' : ''}`}",
+      "after": "className={`drop-zone ${isDragging ? '' : 'dragging'}`}",
+      "killed": true,
+      "killedBy": [
+        "Drop zone loses the \"dragging\" class when the drag leaves"
+      ]
+    },
+    {
+      "id": 14,
+      "op": "handler removed",
+      "line": 83,
+      "before": "onDragOver={handleDragOver}",
+      "after": "onDragOver={undefined}",
+      "killed": true,
+      "killedBy": [
+        "Drop zone loses the \"dragging\" class when the drag leaves"
+      ]
+    },
+    {
+      "id": 15,
+      "op": "handler removed",
+      "line": 84,
+      "before": "onDragLeave={handleDragLeave}",
+      "after": "onDragLeave={undefined}",
+      "killed": true,
+      "killedBy": [
+        "Drop zone loses the \"dragging\" class when the drag leaves"
+      ]
+    },
+    {
+      "id": 16,
+      "op": "condition inverted",
+      "line": 103,
+      "before": "{error && (",
+      "after": "{!(error) && (",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 17,
+      "op": "rendered value dropped",
+      "line": 105,
+      "before": "{error}",
+      "after": "{null}",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 18,
+      "op": "condition inverted",
+      "line": 109,
+      "before": "{selectedFiles.length > 0 && (",
+      "after": "{!(selectedFiles.length > 0) && (",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 19,
+      "op": "comparison off by one",
+      "line": 109,
+      "before": "{selectedFiles.length > 0 && (",
+      "after": "{selectedFiles.length >= 0 && (",
+      "killed": false,
+      "killedBy": []
+    },
+    {
+      "id": 20,
+      "op": "rendered value dropped",
+      "line": 114,
+      "before": "<span>{file.name}</span>",
+      "after": "<span>{null}</span>",
+      "killed": false,
+      "killedBy": []
+    }
+  ],
+  "tests": [
+    {
+      "title": "onError receives \"Multiple files not allowed\" as its argument when multiple files dropped on single-file zone",
+      "baseline": "passed",
+      "kills": 2
+    },
+    {
+      "title": "onError receives the file-size error message string when file is too large",
+      "baseline": "passed",
+      "kills": 3
+    },
+    {
+      "title": "onUpload is called with the actual file array",
+      "baseline": "passed",
+      "kills": 3
+    },
+    {
+      "title": "Drop zone loses the \"dragging\" class when the drag leaves",
+      "baseline": "passed",
+      "kills": 4
+    }
+  ],
+  "score": {
+    "killed": 11,
+    "total": 20
+  },
+  "unproven": [],
+  "suspects": []
+}
