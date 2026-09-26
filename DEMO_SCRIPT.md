@@ -1,94 +1,93 @@
 # TestGenAI: Demo Video Script (~3 min)
 
-Every command below is real and runs in this repo. Every number on screen is one the tool prints.
-Rehearse once: run `npm run testgen:all` and `npm test` beforehand so the harness is warm.
+Every command below is real and runs in this repo, and every number on screen is one the tool prints.
+**Before recording:** run `npx vite` in one terminal (warm harness), and open `reports/index.html` in a browser tab (`npx ts-node src/cli.ts report`).
 
 ---
 
-## 0:00–0:20 · The problem
+## 0:00–0:25 · Hook: a green test that lies
+
+**Show** `tests/r4/Counter.spec.ts` and highlight this test:
+
+```ts
+test('The increment button is disabled when the value reaches the maximum', …
+  await page.goto('/?component=Counter&variant=disabled');
+  await expect(increment).toBeDisabled();
+```
 
 **Say:**
-"AI can write tests in seconds. The problem is that a lot of them pass no matter what. An empty test body passes, and so does a test that only checks that something rendered. You end up with a green suite that catches nothing. We wanted generated tests you can actually trust."
-
-**Show:** a trivial "test" that passes on any component (`expect(page).toBeTruthy()`), then a big green checkmark with a question mark over it.
+"This test was written by an AI test generator, ours, and it passes. Read it again: it loads a counter that is *entirely* disabled. It never goes near the maximum. Tests like this are why a green suite can mean nothing. TestGenAI's job is to make every test prove itself."
 
 ---
 
-## 0:20–1:00 · Component + story in, spec out
-
-**Show** `examples/DataTable.tsx` briefly (selection with a `Set`, filtering, row + delete callbacks), then `examples/DataTable.story.md` (15 acceptance criteria in plain English).
+## 0:25–0:55 · Prove it: the lie detector
 
 **Run:**
 ```bash
-npx ts-node src/cli.ts generate examples/DataTable.tsx examples/DataTable.story.md
+TESTGEN_MAX_MUTANTS=24 npx ts-node src/cli.ts verify Counter tests/r4
 ```
 
-**Open** `tests/e2e/DataTable.spec.ts` and point out:
-- the header: `13 of 15 criteria asserted; 2 marked test.fixme()`
-- `// derived by rule: bulk-action`: every test says which rule produced it
-- "Delete button on each row triggers onDelete callback **with row id**": the test checks the *argument*, not just that a callback fired
-- the two `test.fixme()` entries: "we can't prove these, so we don't pretend to"
+**Point at the output:**
+- `3/24 mutants killed`: we broke the component 24 ways, and this suite noticed 3.
+- `🚩 "…reaches the maximum" … still passes with max removed`
+- `🚩 "…reaches the minimum" … still passes with min removed`
 
-**Say:** "Every criterion becomes either a real assertion or an honest 'pending.' Never an empty test that passes."
+**Say:**
+"`verify` mutates the component automatically: it drops callbacks, inverts conditions, removes guards. Then it re-runs the tests. This test's title says *maximum*, and it still passed when we deleted `max` from the code. It gets flagged, and so do exactly the two lying tests in this suite. No human had to read them."
 
 ---
 
-## 1:00–1:40 · All 11 components, then run them
+## 0:55–1:35 · Generate: story in, Playwright out
 
-**Run:**
+**Show** `examples/Counter.story.md` (10 plain-English acceptance criteria), then run:
 ```bash
-npm run testgen:all
-npm test
+npx ts-node src/cli.ts generate examples/Counter.tsx examples/Counter.story.md
+npx playwright test tests/e2e/Counter.spec.ts
 ```
 
-**Say (numbers from the output):**
-"157 acceptance criteria across 11 components. 138 became real assertions and 19 are marked pending. Generation takes milliseconds and is fully deterministic. All 138 pass."
+**Open** `tests/e2e/Counter.spec.ts` and point out:
+- the header: `10 of 10 criteria asserted`
+- `// derived by rule: numeric-boundary`: every test names the rule that produced it. This one clicks increment until the button disables, then checks the value is exactly the max.
+- `numeric-clamp` picks the fixture where the step (3) doesn't divide the range (0–10). That's boundary-value analysis, done automatically.
+
+**Say (when one test fails):**
+"And one test fails. The counter goes 9 → 12 with a maximum of 10. That's a real bug in a component IBM Bob wrote blind, and the generated test caught it."
+
+> If the bug has been fixed by the time you record (see `bob_sessions/07`), show the failing run from the session export instead, then the green run.
 
 ---
 
-## 1:40–2:30 · The proof: we planted 28 bugs
+## 1:35–2:15 · IBM Bob: the auditor and the gap-filler
 
-**Say:** "A green suite means nothing unless it would go red on broken code. So we planted 28 realistic bugs, one at a time."
+**Show** `bob_sessions/` and the consumption screenshots, then the report page's **Held-out rounds** table.
 
-**Show** the list in `scripts/mutation-check.ts` (pick three to read aloud):
-- `onDelete` gets the row index instead of the id
-- Modal's cancel button confirms instead of closing
-- `onSubmit(email, password)` arguments swapped
+**Say:**
+"We tested the generator honestly. In five blind rounds, Bob wrote a new component without seeing our code, with our rules frozen. On unseen code, generated tests go wrong: twelve tests passed while checking the wrong thing. Bob, working through our MCP server in a locked-down Test Engineer mode, flagged all twelve."
 
-**Show** `reports/mutation-generated.json` or the log output: `caught 27 of 28 planted bugs`
+**Show** the report's **IBM Bob fills the gaps** table.
 
-**Say:** "Our first version produced 63 green tests. Against the same 28 bugs, they caught 3. That's the trap we built this to get out of."
-
-**Bonus beat:** "It also found two real bugs in components *we* wrote by hand: a drop zone that says 'click to select' but doesn't open the picker, and tabs whose `aria-controls` point at elements that don't exist." Show the git diff of the fix.
+**Say:**
+"When the generator can't prove a criterion, it says so with `test.fixme()`. That list becomes Bob's to-do list. We planted four Pagination layout bugs before Bob started. Generated tests caught one, and Bob's tests caught all four."
 
 ---
 
-## 2:30–2:50 · Built with IBM Bob
+## 2:15–2:45 · The numbers
 
-**Show:** Bob IDE with this repo open. Open `bob_sessions/02-heldout-rating-component.md` and scroll to Bob's report table.
+**Show** the report page's top tiles and the **Green is not the same as useful** table.
 
-**Say:** "To check we weren't just memorizing our own examples, we had IBM Bob write a component we'd never seen: a star rating, built without reading our code. We froze our rules first. TestGenAI asserted 4 of its 12 criteria and honestly marked the rest pending. Then Bob audited the tests and caught a bug in *our* generator: one test asserted the opposite of its requirement. We fixed that for every rule, not just this one."
-
-**Show:** `git log --oneline` with the three commits: *Held-out eval…*, *Fix callback polarity bug found by Bob…*, *Generalize rules for two-state components (Toggle: 3 -> 10 of 10)*.
-
----
-
-## 2:50–3:00 · Close
-
-**Say:** "TestGenAI: generated tests that tell you the truth. What it can prove, it asserts. What it can't, it flags. And we measured it by breaking the code on purpose."
+**Say:**
+"Our first version wrote 63 green tests that caught 3 of 28 planted bugs. Today the same components catch 27 of 28, and every suite is also run through `verify`, so the tests that prove nothing are listed by name instead of hiding in a green checkmark."
 
 ---
 
-## Q&A prep
+## 2:45–3:00 · Close
 
-- **Is this an LLM?** No. The generator is deterministic static analysis plus 31 named rules, so it's reproducible, offline, and every assertion is traceable to the rule that produced it. Bob wrote new components to test it, and audited the output (see `bob_sessions/`).
-- **How well does it generalize?** Measured, not claimed: 4 of 12 on a component written blind by Bob. The rest are pending, never faked.
-- **What does it miss?** Visual/animation claims ("icon rotates") and numeric layout rules ("max 5 page numbers"). Those stay `test.fixme()`.
-- **Does it work on other codebases?** It handles common React patterns (useState, props, conditional rendering, lists, handlers). It has been tested on 13 components, 2 of them written by Bob, but not yet on a third-party repo.
-- **Why should I trust the 138 passes?** Because of the mutation check: the same tests go red on planted bugs.
+**Say:**
+"TestGenAI: generate tests from user stories, audit them with IBM Bob, and don't trust any of them until they've caught a bug. Everything you saw is in the repo, including every Bob session."
 
-## Recording checklist
-- [ ] Terminal font 20pt+, dark theme
-- [ ] Harness already warm (run once before recording)
-- [ ] No `.env` or keys visible on screen
-- [ ] Final: MP4, about 3 minutes
+---
+
+### Recording tips
+- One terminal with a large font, and the report page in a browser tab.
+- Pre-run the commands once so nothing downloads on camera.
+- If the mutation run feels slow on camera, cut from "Run" to the result.

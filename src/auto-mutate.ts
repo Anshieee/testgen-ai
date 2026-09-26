@@ -238,6 +238,8 @@ export function findSuspects(
     'component prop props true false not does do after before again new every each one all can cannot ' +
     // state adjectives are what a test asserts, not the condition it claims
     'disabled enabled visible hidden active inactive selected checked unchecked open opened closed expanded collapsed focused').split(' '));
+  // Naming affixes that say nothing about behaviour: onChange, setCount, handleClick, isOpen, atMax.
+  const AFFIX = new Set(['set', 'handle', 'has', 'get', 'should']);
   const split = (x: string) => x.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().split(/[^a-z]+/).filter(w => w.length >= 3);
   const compWords = new Set(split(component));
   const suspects: Suspect[] = [];
@@ -255,8 +257,12 @@ export function findSuspects(
       const mut = mutants.find(x => x.id === m.id)!;
       for (const id of mut.touched) {
         if (proven.has(id)) continue;
-        const parts = split(id).filter(p => !STOP.has(p) && !compWords.has(p));
-        const hit = words.find(w => parts.some(p => w === p || (p.length >= 3 && w.startsWith(p)) || (w.length >= 4 && p.startsWith(w))));
+        // Every distinctive part of the identifier must be named by the title:
+        // `onPageChange` needs "page" AND "change", `max` needs "max…".
+        const parts = split(id).filter(p => !STOP.has(p) && !compWords.has(p) && !AFFIX.has(p));
+        if (!parts.length) continue;
+        const matchOf = (p: string) => words.find(w => w === p || (p.length >= 3 && w.startsWith(p)) || (w.length >= 4 && p.startsWith(w)));
+        const hit = parts.every(p => matchOf(p)) ? matchOf(parts[parts.length - 1]) : undefined;
         if (hit) {
           suspects.push({ test: t, mutant: m.id, op: m.op, word: hit, identifier: id, line: m.line });
           break;

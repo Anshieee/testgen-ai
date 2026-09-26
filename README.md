@@ -82,7 +82,8 @@ Bob is part of the build loop, not a single prompt. Every session is exported in
 | 04 | Counter (blind R4) | Same, and found 4 flawed tests | 1.34 |
 | 05 | CharTextarea (blind R5) | Same, and found 4 flawed tests | 0.504 |
 | 06 | Pagination gap tests | Wrote tests for the 4 pending criteria; they caught 4/4 | 0.650 |
-| | **Total** | | **≈ 5.4 of 40** |
+| 07 | Counter bug fix | A generated test caught a real bug in round 4's Counter (9 → 12 past max 10); Bob fixed the component | 0.198 |
+| | **Total** | | **≈ 5.6 of 40** |
 
 The Bob integration is in `.bob/`:
 

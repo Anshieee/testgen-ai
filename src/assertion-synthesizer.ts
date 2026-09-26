@@ -2883,6 +2883,258 @@ rule('numeric-frozen', ctx => {
   return { variant, lines };
 });
 
+// --- text fields with a length limit: counters, clear buttons -------------------------
+//
+// A text state bound to a textarea/input (value={text}), a limit derived as
+// `const remaining = limit - text.length`, optionally a counter that renders
+// it, an at-limit flag (`text.length >= limit`) driving a class, and a clear
+// button whose handler sets the text to ''. Tests type real characters and
+// compare against the counter text rebuilt from the source template.
+
+interface TextModel {
+  state: string;
+  field: JsxElement;
+  limit: string; // prop holding the limit
+  counter: JsxElement | null;
+  template: string | null; // e.g. "{remaining}/{maxLength}"
+  remaining: string | null; // local = limit - state.length
+  atLimit: string | null; // local = state.length >= limit
+  clear: JsxElement | null;
+  initial: string | null; // prop the initial text comes from
+}
+
+function textModel(ctx: Ctx): TextModel | null {
+  const src = ctx.a.source;
+  for (const state of ctx.stateNames) {
+    const setter = ctx.a.jsx.setters[state];
+    const field = ctx.els.find(
+      e =>
+        (e.tag === 'textarea' || (e.tag === 'input' && !/checkbox|radio|file|submit|button|range|number/.test(inputType(e)))) &&
+        addressable(e) &&
+        !isDyn(e) &&
+        attrInner(e.attrs.value ?? '').replace(/^\{|\}$/g, '').trim() === state
+    );
+    if (!field) continue;
+    const rem = new RegExp(`const\\s+(\\w+)\\s*=\\s*(\\w+)\\s*-\\s*${reEsc(state)}\\.length\\b`).exec(src);
+    const lim = new RegExp(`const\\s+(\\w+)\\s*=\\s*${reEsc(state)}\\.length\\s*>=?\\s*(\\w+)`).exec(src);
+    const limit = rem?.[2] ?? lim?.[2] ?? null;
+    if (!limit || !propNames(ctx).includes((ctx.a.jsx.propAliases ?? {})[limit] ?? limit)) continue;
+    const remaining = rem?.[1] ?? null;
+    const counter = remaining ? ctx.els.find(e => addressable(e) && !isDyn(e) && e.ownInterpolations.includes(remaining)) ?? null : null;
+    let template: string | null = null;
+    if (counter && remaining) {
+      const line = src.split('\n').map(l => l.trim()).find(l => l.includes(`{${remaining}}`) && !l.includes('=') && !l.startsWith('//'));
+      if (line && /^[{}\w\s/().,:-]+$/.test(line) && [...line.matchAll(/\{(\w+)\}/g)].every(m => m[1] === remaining || m[1] === limit)) template = line;
+    }
+    const clear =
+      ctx.els.find(e => {
+        const ev = e.events.onClick;
+        return !!ev && addressable(e) && !isDyn(e) && new RegExp(`\\b${reEsc(setter)}\\(\\s*(''|""|\`\`)\\s*\\)`).test(handlerText(src, ev.expr));
+      }) ?? null;
+    return { state, field, limit, counter, template, remaining, atLimit: lim?.[1] ?? null, clear, initial: initialProp(ctx) };
+  }
+  return null;
+}
+
+/** The field starts empty in this variant (no initial text given, default ''). */
+function startsEmpty(ctx: Ctx, t: TextModel, variant: string): boolean {
+  if (!t.initial) return true;
+  const v = variants(ctx).find(x => x.name === variant)?.props[t.initial];
+  const d = ctx.a.jsx.propDefaults[t.initial];
+  return v === undefined && (d === undefined || d === '' || d === "''" || d === '""');
+}
+
+function counterText(t: TextModel, remaining: number, limit: number): string | null {
+  if (!t.template || !t.remaining) return null;
+  return t.template.replace(new RegExp(`\\{${t.remaining}\\}`, 'g'), String(remaining)).replace(new RegExp(`\\{${t.limit}\\}`, 'g'), String(limit));
+}
+
+/** A live (not disabled) variant where the field starts empty and the limit is a known number. */
+function textVariant(ctx: Ctx, t: TextModel): { variant: string; limit: number } | null {
+  for (const v of liveVariants(ctx)) {
+    const limit = numIn(ctx, v.name, t.limit);
+    if (limit !== null && limit > 0 && limit <= 40 && startsEmpty(ctx, t, v.name)) return { variant: v.name, limit };
+  }
+  return null;
+}
+
+const typeInto = (ctx: Ctx, el: JsxElement, text: string) => `await ${loc(ctx, el)}.pressSequentially('${text}');`;
+
+rule('text-placeholder', ctx => {
+  if (!has(ctx, /\bplaceholder\b/)) return null;
+  const t = textModel(ctx);
+  if (!t) return null;
+  const p = attrInner(t.field.attrs.placeholder ?? '').replace(/^\{|\}$/g, '').trim();
+  if (!propNames(ctx).includes(p)) return null;
+  const v = liveVariants(ctx).find(x => literalOf(ctx, x.name, p) && startsEmpty(ctx, t, x.name));
+  if (!v) return null;
+  return {
+    variant: v.name,
+    lines: [
+      `await expect(${loc(ctx, t.field)}).toHaveValue('');`,
+      `await expect(${loc(ctx, t.field)}).toHaveAttribute('placeholder', '${esc(literalOf(ctx, v.name, p)!)}');`
+    ]
+  };
+});
+
+rule('text-counter', ctx => {
+  if (!has(ctx, /\b(counter|remaining|characters? left)\b/) || !has(ctx, /\b(display|displays|show|shows|format|reads)\b/)) return null;
+  if (has(ctx, /\b(typing|types|reach|reaches|clear|clicking)\b/)) return null;
+  const t = textModel(ctx);
+  const tv = t && textVariant(ctx, t);
+  if (!t || !tv || !t.counter) return null;
+  const full = counterText(t, tv.limit, tv.limit);
+  const after = counterText(t, tv.limit - 2, tv.limit);
+  if (!full || !after) return null;
+  return {
+    variant: tv.variant,
+    lines: [
+      `await expect(${loc(ctx, t.counter)}).toHaveText('${esc(full)}');`,
+      typeInto(ctx, t.field, 'ab'),
+      `await expect(${loc(ctx, t.counter)}).toHaveText('${esc(after)}');`
+    ]
+  };
+});
+
+rule('text-typing', ctx => {
+  if (!has(ctx, /\b(typing|types|entering|enters)\b/) || !has(ctx, /\b(updates|shows|displays|decreases|reduces)\b/)) return null;
+  if (has(ctx, /\b(call|calls|fire|fires|callback)\b/)) return null;
+  const t = textModel(ctx);
+  const tv = t && textVariant(ctx, t);
+  if (!t || !tv) return null;
+  const lines = [typeInto(ctx, t.field, 'ab'), `await expect(${loc(ctx, t.field)}).toHaveValue('ab');`];
+  if (has(ctx, /\b(remaining|count|counter)\b/)) {
+    const after = t.counter && counterText(t, tv.limit - 2, tv.limit);
+    if (!after) return null;
+    lines.unshift(`await expect(${loc(ctx, t.counter!)}).toHaveText('${esc(counterText(t, tv.limit, tv.limit)!)}');`);
+    lines.push(`await expect(${loc(ctx, t.counter!)}).toHaveText('${esc(after)}');`);
+  }
+  return { variant: tv.variant, lines };
+});
+
+rule('text-limit-class', ctx => {
+  if (!has(ctx, /\b(reach|reaches|reached|at)\b.*\b(max|maximum|limit)\b/) || !has(ctx, /\b(class|indicator|styl\w*|highlight\w*)\b/)) return null;
+  const t = textModel(ctx);
+  const tv = t && textVariant(ctx, t);
+  if (!t || !tv || !t.atLimit) return null;
+  const carriers = ctx.els.filter(e => addressable(e) && !isDyn(e) && e.classLiterals.some(c => c.cond.trim() === t.atLimit));
+  const el = best(ctx, carriers, 1) ?? (carriers.length === 1 ? carriers[0] : null);
+  if (!el) return null;
+  const cls = el.classLiterals.find(c => c.cond.trim() === t.atLimit)!.cls;
+  const re = `/(^|\\s)${reEsc(cls)}(\\s|$)/`;
+  return {
+    variant: tv.variant,
+    lines: [
+      `await expect(${loc(ctx, el)}).not.toHaveClass(${re});`,
+      typeInto(ctx, t.field, 'a'.repeat(tv.limit - 1)),
+      `await expect(${loc(ctx, el)}).not.toHaveClass(${re});`,
+      typeInto(ctx, t.field, 'a'),
+      `await expect(${loc(ctx, el)}).toHaveClass(${re});`
+    ]
+  };
+});
+
+rule('text-limit', ctx => {
+  if (!has(ctx, /\b(reach|reaches|reached|at)\b.*\b(max|maximum|limit)\b/)) return null;
+  if (!has(ctx, /\b(no|cannot|can't|not)\b.*\b(more|additional|further|extra)\b.*\b(characters?|chars|text|input)\b/)) return null;
+  const t = textModel(ctx);
+  const tv = t && textVariant(ctx, t);
+  if (!t || !tv) return null;
+  return {
+    variant: tv.variant,
+    lines: [
+      typeInto(ctx, t.field, 'a'.repeat(tv.limit)),
+      `await expect(${loc(ctx, t.field)}).toHaveValue('${'a'.repeat(tv.limit)}');`,
+      typeInto(ctx, t.field, 'bcd'),
+      `await expect(${loc(ctx, t.field)}).toHaveValue('${'a'.repeat(tv.limit)}');`
+    ]
+  };
+});
+
+rule('text-clear-callback', ctx => {
+  if (!has(ctx, /\bclear\w*\b/) || !has(ctx, /\b(call|calls|fire|fires|trigger|triggers|invoke|invokes)\b/) || negatesCallback(ctx)) return null;
+  if (!has(ctx, /empty string|''|""|\bempty value\b/)) return null;
+  const t = textModel(ctx);
+  const tv = t && textVariant(ctx, t);
+  if (!t || !tv || !t.clear) return null;
+  const cb = mentionedCallbacks(ctx)[0] ?? firesOf(t.clear)[0];
+  if (!cb || !firesOf(t.clear).includes(cb) || !variantSpies(ctx, tv.variant, cb)) return null;
+  return {
+    variant: tv.variant,
+    lines: [
+      typeInto(ctx, t.field, 'ab'),
+      `const before = (await callArgs(page, '${cb}')).length;`,
+      `await ${loc(ctx, t.clear)}.click();`,
+      `const calls = await callArgs(page, '${cb}');`,
+      `expect(calls).toHaveLength(before + 1);`,
+      `expect(calls[calls.length - 1]).toEqual(['']);`
+    ]
+  };
+});
+
+rule('text-clear-after', ctx => {
+  if (!has(ctx, /\bafter (clearing|it is cleared|being cleared)\b/) || !has(ctx, /\bdisabled\b/)) return null;
+  const t = textModel(ctx);
+  const tv = t && textVariant(ctx, t);
+  if (!t || !tv || !t.clear) return null;
+  return {
+    variant: tv.variant,
+    lines: [
+      typeInto(ctx, t.field, 'ab'),
+      `await expect(${loc(ctx, t.clear)}).toBeEnabled();`,
+      `await ${loc(ctx, t.clear)}.click();`,
+      `await expect(${loc(ctx, t.clear)}).toBeDisabled();`
+    ]
+  };
+});
+
+rule('text-clear', ctx => {
+  if (!has(ctx, /\bclear\w*\b/) || !has(ctx, /\b(removes|clears|empties|erases|deletes|resets)\b/) || has(ctx, /\b(call|calls|fire|fires)\b/)) return null;
+  const t = textModel(ctx);
+  const tv = t && textVariant(ctx, t);
+  if (!t || !tv || !t.clear) return null;
+  const lines = [typeInto(ctx, t.field, 'abc'), `await ${loc(ctx, t.clear)}.click();`, `await expect(${loc(ctx, t.field)}).toHaveValue('');`];
+  if (has(ctx, /\b(counter|remaining|count)\b/)) {
+    const full = t.counter && counterText(t, tv.limit, tv.limit);
+    if (!full) return null;
+    lines.push(`await expect(${loc(ctx, t.counter!)}).toHaveText('${esc(full)}');`);
+  }
+  return { variant: tv.variant, lines };
+});
+
+rule('text-clear-disabled', ctx => {
+  if (!has(ctx, /\bclear\b/) || !has(ctx, /\bdisabled\b/) || !has(ctx, /\bempty\b/) || has(ctx, /disabled prop|after|even/)) return null;
+  const t = textModel(ctx);
+  const tv = t && textVariant(ctx, t);
+  if (!t || !tv || !t.clear) return null;
+  return {
+    variant: tv.variant,
+    lines: [
+      `await expect(${loc(ctx, t.field)}).toHaveValue('');`,
+      `await expect(${loc(ctx, t.clear)}).toBeDisabled();`,
+      typeInto(ctx, t.field, 'a'),
+      `await expect(${loc(ctx, t.clear)}).toBeEnabled();`
+    ]
+  };
+});
+
+rule('text-readonly-when-disabled', ctx => {
+  if (!has(ctx, /\bdisabled\b/) || !has(ctx, /\b(cannot|can't|not)\b.*\b(edited|typed|changed|modified|entered)\b|read-?only/)) return null;
+  if (has(ctx, /\b(button|even)\b/)) return null;
+  const t = textModel(ctx);
+  if (!t) return null;
+  const variant = variantWith(ctx, 'disabled', v => v === 'true');
+  if (!variant || !startsEmpty(ctx, t, variant)) return null;
+  return {
+    variant,
+    lines: [
+      `await expect(${loc(ctx, t.field)}).toBeDisabled();`,
+      `await ${loc(ctx, t.field)}.pressSequentially('abc', { timeout: 1000 }).catch(() => {}); // a disabled field refuses input`,
+      `await expect(${loc(ctx, t.field)}).toHaveValue('');`
+    ]
+  };
+});
+
 /**
  * Props an element needs to be rendered at all: {dismissible && <button/>}
  * needs dismissible truthy, {!compact && ...} needs compact falsy.
