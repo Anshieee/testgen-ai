@@ -523,6 +523,127 @@ rule('columns', ctx => {
   return lines.length ? { variant: 'default', lines } : null;
 });
 
+// --- two-state components: state -> rendered text / class / aria ------------------
+
+/** Verbs that mean the criterion describes an interaction, not a static render. */
+const ACT = /\b(click|clicks|clicking|clicked|press|presses|pressing|tap|taps|tapping|flip|flips|flipping|toggles|toggling)\b/;
+
+/** Literal value of a boolean state (or prop) in a variant: 'true' | 'false' | null. */
+function initialBool(ctx: Ctx, name: string, variant: string): 'true' | 'false' | null {
+  const aliases = ctx.a.jsx.propAliases ?? {};
+  const st = ctx.a.state.find(x => x.name === name);
+  const init = st ? (st.initialValue ?? '').trim() : name;
+  if (init === 'true' || init === 'false') return init;
+  if (!/^\w+$/.test(init)) return null;
+  const prop = aliases[init] ?? (propNames(ctx).includes(init) ? init : null);
+  if (!prop) return null;
+  const v = variants(ctx).find(x => x.name === variant)?.props[prop];
+  if (v === 'true' || v === 'false') return v;
+  if (v !== undefined) return null;
+  const d = ctx.a.jsx.propDefaults[prop] ?? ctx.a.jsx.propDefaults[init];
+  if (d === 'true' || d === 'false') return d;
+  // An optional boolean prop left unset is undefined, i.e. falsy.
+  const def = ctx.a.props.find(x => x.name === prop);
+  return def && def.optional && /^boolean$/.test(def.type.trim()) ? 'false' : null;
+}
+
+/** Truth value of a bare `x` / `!x` condition given x's value. */
+function evalCond(cond: string, name: string, value: 'true' | 'false'): boolean | null {
+  const c = cond.trim().replace(/^\((.*)\)$/, '$1').trim();
+  if (c === name) return value === 'true';
+  if (c === `!${name}` || c === `!(${name})`) return value !== 'true';
+  return null;
+}
+
+/** The single addressable, enabled-by-default element whose click flips `state`. */
+function flipperFor(ctx: Ctx, state: string): JsxElement | null {
+  const setter = ctx.a.jsx.setters[state];
+  if (!setter) return null;
+  const body = ctx.a.source;
+  // The update must invert the state: setX(!x), setX(prev => !prev), or next = !x; setX(next)
+  const inverts =
+    new RegExp(`${setter}\\(\\s*!\\s*${state}\\b`).test(body) ||
+    new RegExp(`${setter}\\(\\s*\\(?\\s*(\\w+)\\s*\\)?\\s*=>\\s*!\\s*\\1\\b`).test(body) ||
+    new RegExp(`(\\w+)\\s*=\\s*!\\s*${state}\\b[\\s\\S]{0,80}${setter}\\(\\s*\\1\\s*\\)`).test(body);
+  if (!inverts) return null;
+  const cands = ctx.els.filter(e => addressable(e) && !isDyn(e) && e.events.onClick?.setters.includes(setter));
+  return cands.length === 1 ? cands[0] : null;
+}
+
+/** Quoted strings in the criterion that are not test ids, props or attribute values. */
+function quotedValues(ctx: Ctx): string[] {
+  const ids = new Set(ctx.els.filter(e => e.testId).map(e => e.testId!.raw));
+  const out: string[] = [];
+  for (const m of ctx.raw.matchAll(/"([^"]+)"|`([^`]+)`/g)) {
+    const q = (m[1] ?? m[2]).trim();
+    const before = ctx.raw.slice(0, m.index).trimEnd();
+    if (/=$/.test(before)) continue; // data-testid="x", aria-x="y"
+    if (ids.has(q) || propNames(ctx).includes(q) || ctx.a.callbacks.some(c => c.name === q)) continue;
+    if (/^(true|false)$/.test(q) || /^aria-/.test(q) || /^[\w-]+=/.test(q)) continue;
+    out.push(q);
+  }
+  return out;
+}
+
+/** Variant chosen by "when the `x` prop is true/false"; 'default' otherwise. */
+function propStateVariant(ctx: Ctx): string | null {
+  const named = mentionedProps(ctx).filter(p => ctx.a.props.find(x => x.name === p && /boolean/.test(x.type)));
+  if (!named.length) return 'default';
+  const p = named[0];
+  if (new RegExp(`${reEsc(p.toLowerCase())}\\W+(prop\\W+)?(is|=|set to)\\W+true`).test(ctx.c)) return variantWith(ctx, p, v => v === 'true');
+  if (new RegExp(`${reEsc(p.toLowerCase())}\\W+(prop\\W+)?(is|=|set to)\\W+false`).test(ctx.c)) return variantWith(ctx, p, v => v === 'false') ?? variantWithout(ctx, p);
+  return 'default';
+}
+
+const TERNARY_TEXT = /^\s*(.+?)\s*\?\s*(['"`])((?:(?!\2).)*)\2\s*:\s*(['"`])((?:(?!\4).)*)\4\s*$/;
+
+rule('state-text', ctx => {
+  const quotes = quotedValues(ctx);
+  if (!quotes.length || quotes.length > 2) return null;
+  for (const el of ctx.els) {
+    if (!addressable(el)) continue;
+    for (const expr of el.ownInterpolations) {
+      const m = expr.match(TERNARY_TEXT);
+      if (!m) continue;
+      const [, cond, , yes, , no] = m;
+      if (!quotes.every(q => q === yes || q === no)) continue;
+      const pre = reveal(ctx, el);
+      if (pre === null) return null;
+      const target = loc(ctx, el);
+      const variant = propStateVariant(ctx);
+      if (!variant) return null;
+
+      if (!has(ctx, ACT)) {
+        if (quotes.length !== 1) return null;
+        return { variant, lines: [...pre, `await expect(${target}).toHaveText('${esc(quotes[0])}');`] };
+      }
+
+      const state = ctx.stateNames.find(st => refs(cond, st));
+      if (!state) return null;
+      const flipper = flipperFor(ctx, state);
+      const init = initialBool(ctx, state, variant);
+      if (!flipper || !init) return null;
+      const truth = evalCond(cond, state, init);
+      if (truth === null) return null;
+      const now = truth ? yes : no;
+      const other = truth ? no : yes;
+      const click = `await ${loc(ctx, flipper)}.click();`;
+      const lines = [...pre, `const shown = ${target};`];
+      if (quotes.length === 2) {
+        const [from, to] = quotes;
+        if (from === to) return null;
+        if (from !== now) lines.push(`await expect(shown).toHaveText('${esc(now)}');`, click);
+        lines.push(`await expect(shown).toHaveText('${esc(from)}');`, click, `await expect(shown).toHaveText('${esc(to)}');`);
+      } else {
+        if (quotes[0] !== other) return null;
+        lines.push(`await expect(shown).toHaveText('${esc(now)}');`, click, `await expect(shown).toHaveText('${esc(other)}');`);
+      }
+      return { variant, lines };
+    }
+  }
+  return null;
+});
+
 // --- quoted text ------------------------------------------------------------------
 rule('quoted-text', ctx => {
   const q = ctx.raw.match(/"([^"]+)"/);
@@ -1583,6 +1704,34 @@ rule('aria', ctx => {
     return { variant, lines };
   }
 
+  // Two-state attribute bound to component state: aria-checked={checked}, aria-pressed={on}
+  const twoState = ctx.c.match(/aria-(checked|pressed|selected)/);
+  if (twoState) {
+    const attr = `aria-${twoState[1]}`;
+    const el = ctx.els.find(e => addressable(e) && !isDyn(e) && e.attrs[attr] && !isLiteralAttr(e.attrs[attr]));
+    if (!el) return null;
+    const expr = attrInner(el.attrs[attr]).replace(/^\{|\}$/g, '').trim();
+    const state = ctx.stateNames.find(st => refs(expr, st));
+    if (!state) return null;
+    const variant = propStateVariant(ctx) ?? 'default';
+    const flipper = flipperFor(ctx, state);
+    const init = initialBool(ctx, state, variant);
+    if (!flipper || !init) return null;
+    const truth = evalCond(expr, state, init);
+    if (truth === null) return null;
+    const pre = reveal(ctx, el);
+    if (pre === null) return null;
+    return {
+      variant,
+      lines: [
+        ...pre,
+        `await expect(${loc(ctx, el)}).toHaveAttribute('${attr}', '${truth}');`,
+        `await ${loc(ctx, flipper)}.click();`,
+        `await expect(${loc(ctx, el)}).toHaveAttribute('${attr}', '${!truth}');`
+      ]
+    };
+  }
+
   if (has(ctx, /aria-?expanded/)) {
     const el = ctx.els.find(e => e.attrs['aria-expanded'] && addressable(e) && e.events.onClick);
     if (!el) return null;
@@ -1671,6 +1820,41 @@ rule('class-from-item', ctx => {
         `}`
       ]
     };
+  }
+  return null;
+});
+
+// A class named outright: "has the class `toggle-on` when checked and no such class when unchecked"
+rule('named-class', ctx => {
+  const names = [...ctx.raw.matchAll(/`([\w-]+)`|"([\w-]+)"|'([\w-]+)'/g)].map(m => m[1] ?? m[2] ?? m[3]);
+  if (!names.length || !has(ctx, /\bclass\b/)) return null;
+  for (const el of ctx.els) {
+    if (!addressable(el)) continue;
+    const lit = el.classLiterals.find(l => names.includes(l.cls));
+    if (!lit) continue;
+    const clsRe = `/\\b${reEsc(lit.cls)}\\b/`;
+    const pre = reveal(ctx, el);
+    if (pre === null) return null;
+    const cond = lit.cond.replace(/^!\((.*)\)$/, '!$1');
+    const state = ctx.stateNames.find(st => refs(cond, st));
+    if (state) {
+      const variant = propStateVariant(ctx) ?? 'default';
+      const flipper = flipperFor(ctx, state);
+      const init = initialBool(ctx, state, variant);
+      if (!flipper || !init) return null;
+      const truth = evalCond(cond, state, init);
+      if (truth === null) return null;
+      const t = loc(ctx, el);
+      const has1 = (on: boolean) => `await expect(${t})${on ? '' : '.not'}.toHaveClass(${clsRe});`;
+      return { variant, lines: [...pre, has1(truth), `await ${loc(ctx, flipper)}.click();`, has1(!truth)] };
+    }
+    const byProp = propNames(ctx).find(p => refs(cond, p));
+    if (byProp && !cond.startsWith('!')) {
+      const variant = variantWith(ctx, byProp, v => v !== 'false');
+      if (!variant) return null;
+      return { variant, lines: [...pre, `await expect(${loc(ctx, el)}).toHaveClass(${clsRe});`] };
+    }
+    return null;
   }
   return null;
 });
@@ -1778,7 +1962,9 @@ rule('prevent-when-disabled', ctx => {
 });
 
 rule('is-disabled', ctx => {
-  if (!has(ctx, /\bdisabled\b/) || has(ctx, /prevent|cannot|can't|styl|future|current/)) return null;
+  const cannotClick = /cannot be (clicked|pressed|activated|toggled|selected|changed)/;
+  if (!has(ctx, /\bdisabled\b/) || has(ctx, /prevent|can't|styl|future|current/)) return null;
+  if (has(ctx, /cannot/) && !has(ctx, cannotClick)) return null;
   const holders = ctx.els.filter(e => e.attrs.disabled !== undefined && addressable(e) && !isDyn(e));
   const el = best(ctx, holders, 2) ?? (holders.length === 1 && has(ctx, /disabled (prop|state)/) ? holders[0] : null);
   if (!el) return null;
@@ -1786,6 +1972,12 @@ rule('is-disabled', ctx => {
   if (!variant && has(ctx, /disabled (prop|state)|when disabled/)) variant = variantWith(ctx, 'disabled', v => v === 'true');
   variant = variant ?? 'default';
   const lines = [`await expect(${loc(ctx, el)}).toBeDisabled();`];
+  if (has(ctx, cannotClick)) {
+    // A forced click on the disabled control must change nothing observable.
+    lines.push(`await ${loc(ctx, el)}.click({ force: true });`);
+    for (const cb of firesOf(el)) lines.push(calledLine(cb, true));
+    if (!firesOf(el).length) return null;
+  }
   const pair = togglePair(ctx);
   if (pair && pair.trigger === el && has(ctx, /clos|hidden/)) {
     lines.push(`await ${loc(ctx, el)}.click({ force: true });`, `await expect(${loc(ctx, pair.panel, 'all')}).toHaveCount(0);`);

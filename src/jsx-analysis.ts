@@ -62,6 +62,8 @@ export interface JsxFacts {
   earlyReturnNull: string | null;
   /** Literal values assigned to destructured props, e.g. variant = 'primary'. */
   propDefaults: Record<string, string>;
+  /** Local names of renamed props: { initialChecked: 'checked' }. */
+  propAliases: Record<string, string>;
 }
 
 // ---------------------------------------------------------------------------
@@ -223,12 +225,21 @@ function analyseClassName(raw: string): {
   const fromExpr: { prefix: string; expr: string }[] = [];
   const inner = attrInner(raw);
 
-  const ternary = /([^?{}$`]+?)\?\s*'([^']*)'\s*:\s*'([^']*)'/g;
+  // cond ? 'a' : 'b', where either branch may also be undefined, null or ''
+  const STR = `'([^']*)'|"([^"]*)"|undefined|null`;
+  const ternary = new RegExp(`([^?{}$\`]+?)\\?\\s*(?:${STR})\\s*:\\s*(?:${STR})`, 'g');
   let m;
   while ((m = ternary.exec(inner)) !== null) {
     const cond = m[1].trim();
-    if (m[2].trim()) literals.push({ cls: m[2].trim(), cond });
-    if (m[3].trim()) literals.push({ cls: m[3].trim(), cond: `!(${cond})` });
+    const yes = (m[2] ?? m[3] ?? '').trim();
+    const no = (m[4] ?? m[5] ?? '').trim();
+    if (yes) literals.push({ cls: yes, cond });
+    if (no) literals.push({ cls: no, cond: `!(${cond})` });
+  }
+  // cond && 'a'
+  const andRe = /([\w.!]+(?:\s*(?:===|!==|==|!=)\s*[\w.'"]+)?)\s*&&\s*(?:'([^']+)'|"([^"]+)")/g;
+  while ((m = andRe.exec(inner)) !== null) {
+    literals.push({ cls: (m[2] ?? m[3]).trim(), cond: m[1].trim() });
   }
 
   const tmpl = /([\w-]*)\$\{\s*([A-Za-z_$][\w$]*(?:\.[\w$]+)?)\s*\}/g;
@@ -296,10 +307,15 @@ export function analyseJsx(src: string, callbackNames: string[]): JsxFacts {
   const early = src.match(/if\s*\(([^)]*)\)\s*return\s+null/);
 
   const propDefaults: Record<string, string> = {};
+  const propAliases: Record<string, string> = {};
   const destructure = src.match(/=\s*\(\s*\{([\s\S]*?)\}\s*(?::\s*\w+)?\s*\)\s*=>/);
   if (destructure) {
+    // { checked: initialChecked = false } renames the prop locally
+    for (const m of destructure[1].matchAll(/(\w+)\s*:\s*(\w+)/g)) propAliases[m[2]] = m[1];
     for (const m of destructure[1].matchAll(/(\w+)\s*=\s*(['"][^'"]*['"]|\d+|true|false)/g)) {
-      propDefaults[m[1]] = m[2].replace(/^['"]|['"]$/g, '');
+      const value = m[2].replace(/^['"]|['"]$/g, '');
+      propDefaults[m[1]] = value;
+      if (propAliases[m[1]]) propDefaults[propAliases[m[1]]] = value;
     }
   }
 
@@ -308,7 +324,8 @@ export function analyseJsx(src: string, callbackNames: string[]): JsxFacts {
     setters,
     outsideClickSetters: [...outsideClickSetters],
     earlyReturnNull: early ? early[1].trim() : null,
-    propDefaults
+    propDefaults,
+    propAliases
   };
   const elements = facts.elements;
   const region = findReturnJsx(src);
