@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2026-12-25
+
+### Added
+- `--format text|markdown` flag and `formatVerifyMarkdown()` helper for `testgen verify` so CI runs can output clean Markdown summaries for PR comments and `$GITHUB_STEP_SUMMARY` (closes #2).
+- `format` input in `action.yml` that automatically appends Markdown summaries to `$GITHUB_STEP_SUMMARY` when set to `markdown`.
+- Unit tests for `testFixtureProps()` covering variant matching, escaped quotes in test titles, and missing fixture files (closes #3), plus tests for `formatVerifyMarkdown()` and `--format` flag parsing.
+
 ## [0.2.0] - 2026-12-25
 
 ### Added

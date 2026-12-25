@@ -1,6 +1,6 @@
 {
   "name": "testgen-ai",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "AI-written tests can lie. Deterministic React + user-story Playwright test generator, mutation-testing lie detector, and MCP server.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",

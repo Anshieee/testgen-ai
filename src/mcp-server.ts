@@ -110,7 +110,7 @@ function componentPaths(component: string, story?: string): { tsx: string; story
 const text = (s: string) => ({ content: [{ type: 'text' as const, text: s }] });
 const fail = (e: unknown) => ({ ...text(`Error: ${e instanceof Error ? e.message : String(e)}`), isError: true });
 
-const server = new McpServer({ name: 'testgen-ai', version: '0.2.0' });
+const server = new McpServer({ name: 'testgen-ai', version: '0.2.1' });
 
 server.registerTool(
   'testgen_analyze',
