@@ -1,0 +1,67 @@
+name: TestGenAI Verify
+description: Mutate a React component and catch passing Playwright tests that prove nothing
+branding:
+  icon: shield
+  color: purple
+
+inputs:
+  component:
+    description: Component name (e.g. Counter)
+    required: true
+  test-dir:
+    description: Directory holding <Component>.spec.ts
+    required: false
+    default: tests/e2e
+  file:
+    description: Optional path to component file outside examples/
+    required: false
+    default: ''
+  spec:
+    description: Optional path to spec file outside <test-dir>
+    required: false
+    default: ''
+  max-mutants:
+    description: Maximum number of mutants to derive and run
+    required: false
+    default: '20'
+  test-cmd:
+    description: Optional custom test command (must write Playwright JSON to PLAYWRIGHT_JSON_OUTPUT_NAME)
+    required: false
+    default: ''
+  fail-on-suspect:
+    description: Fail the step if any passing test is flagged as suspect
+    required: false
+    default: 'false'
+  out:
+    description: Path to write the JSON report
+    required: false
+    default: reports/verify.json
+
+runs:
+  using: composite
+  steps:
+    - name: Build TestGenAI
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+        npm ci
+        npm run build
+    - name: Run testgen verify
+      shell: bash
+      env:
+        INPUT_COMPONENT: ${{ inputs.component }}
+        INPUT_TEST_DIR: ${{ inputs.test-dir }}
+        INPUT_FILE: ${{ inputs.file }}
+        INPUT_SPEC: ${{ inputs.spec }}
+        INPUT_MAX: ${{ inputs.max-mutants }}
+        INPUT_TEST_CMD: ${{ inputs.test-cmd }}
+        INPUT_FAIL_ON_SUSPECT: ${{ inputs.fail-on-suspect }}
+        INPUT_OUT: ${{ inputs.out }}
+        ACTION_PATH: ${{ github.action_path }}
+      run: |
+        ARGS=("$INPUT_COMPONENT" "$INPUT_TEST_DIR" "--max" "$INPUT_MAX" "--out" "$INPUT_OUT")
+        [ -n "$INPUT_FILE" ] && ARGS+=("--file" "$INPUT_FILE")
+        [ -n "$INPUT_SPEC" ] && ARGS+=("--spec" "$INPUT_SPEC")
+        [ -n "$INPUT_TEST_CMD" ] && ARGS+=("--test-cmd" "$INPUT_TEST_CMD")
+        [ "$INPUT_FAIL_ON_SUSPECT" = "true" ] && ARGS+=("--fail-on-suspect")
+        node "$ACTION_PATH/dist/cli.js" verify "${ARGS[@]}"

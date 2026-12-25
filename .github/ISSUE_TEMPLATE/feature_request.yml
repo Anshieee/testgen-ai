@@ -1,0 +1,23 @@
+name: Feature request
+description: Suggest an improvement, new mutation operator, or standalone integration
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: Describe the pain point or gap in verifying React/Playwright tests.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Share how you'd like this to work (CLI flag, mutation operator, MCP tool, etc.).
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      optional: true

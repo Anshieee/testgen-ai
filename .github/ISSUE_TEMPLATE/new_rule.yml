@@ -1,0 +1,31 @@
+name: New rule or mutation operator
+description: Propose a deterministic assertion rule or a new mutation operator
+labels: ["enhancement", "rules"]
+body:
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Kind
+      options:
+        - Deterministic assertion rule
+        - Mutation operator (auto-mutate.ts)
+        - False-alarm fix (findSuspects)
+    validations:
+      required: true
+  - type: textarea
+    id: example_code
+    attributes:
+      label: Example React component / criterion
+      render: tsx
+      placeholder: |
+        // Before (original)
+        // After (mutated) or acceptance criterion text
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why this matters
+      description: What real bug or false-green test should this catch (or what false alarm should it eliminate)?
+    validations:
+      required: true

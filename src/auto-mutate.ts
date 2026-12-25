@@ -409,13 +409,91 @@ export function findSuspects(
 // runner
 // ---------------------------------------------------------------------------
 
-function runSpec(root: string, testDir: string, spec: string, label: string): Map<string, 'passed' | 'failed'> {
+export interface VerifyArgs {
+  component: string;
+  testDir: string;
+  componentFile?: string;
+  specFile?: string;
+  max: number;
+  out?: string;
+  testCmd?: string;
+  dryRun: boolean;
+  failOnSuspect: boolean;
+}
+
+/** Parse arguments passed after `testgen verify`. */
+export function parseVerifyArgs(args: string[], env: NodeJS.ProcessEnv = process.env): VerifyArgs {
+  const positional: string[] = [];
+  let componentFile: string | undefined;
+  let specFile: string | undefined;
+  let out: string | undefined;
+  let testCmd: string | undefined;
+  let max = Number(env.TESTGEN_MAX_MUTANTS || 30);
+  let dryRun = false;
+  let failOnSuspect = false;
+
+  const needValue = (flag: string, i: number): string => {
+    const val = args[i + 1];
+    if (val === undefined || val.startsWith('--')) {
+      throw new Error(`Missing value for ${flag}`);
+    }
+    return val;
+  };
+
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--file') {
+      componentFile = needValue(a, i++);
+    } else if (a === '--spec') {
+      specFile = needValue(a, i++);
+    } else if (a === '--out') {
+      out = needValue(a, i++);
+    } else if (a === '--test-cmd') {
+      testCmd = needValue(a, i++);
+    } else if (a === '--max') {
+      const raw = needValue(a, i++);
+      const parsed = Number(raw);
+      if (!Number.isInteger(parsed) || parsed < 1) {
+        throw new Error(`Invalid value for --max: "${raw}" (expected a positive integer)`);
+      }
+      max = parsed;
+    } else if (a === '--dry-run') {
+      dryRun = true;
+    } else if (a === '--fail-on-suspect') {
+      failOnSuspect = true;
+    } else if (a.startsWith('-')) {
+      throw new Error(`Unknown flag: ${a}`);
+    } else {
+      positional.push(a);
+    }
+  }
+
+  const component = positional[0] ?? (componentFile ? path.basename(componentFile, path.extname(componentFile)) : '');
+  const testDir = positional[1] ?? (specFile ? path.dirname(specFile) : 'tests/e2e');
+  if (!Number.isInteger(max) || max < 1) max = 30;
+
+  return { component, testDir, componentFile, specFile, max, out, testCmd, dryRun, failOnSuspect };
+}
+
+function runSpec(
+  root: string,
+  testDir: string,
+  spec: string,
+  label: string,
+  testCmd?: string
+): Map<string, 'passed' | 'failed'> {
   const out = path.join(root, 'test-results', `verify-${label}.json`);
+  fs.mkdirSync(path.dirname(out), { recursive: true });
+  const env: NodeJS.ProcessEnv = { ...process.env, PLAYWRIGHT_JSON_OUTPUT_NAME: out };
+  if (!testCmd) env.TESTGEN_TEST_DIR = testDir;
+  const cmd =
+    testCmd ??
+    `npx playwright test ${spec} --reporter=json --workers=${process.env.TESTGEN_VERIFY_WORKERS ?? 2} --output=test-results/verify-${label}`;
   try {
-    execSync(`npx playwright test ${spec} --reporter=json --workers=${process.env.TESTGEN_VERIFY_WORKERS ?? 2} --output=test-results/verify-${label}`, {
+    execSync(cmd, {
       cwd: root,
       stdio: 'ignore',
-      env: { ...process.env, TESTGEN_TEST_DIR: testDir, PLAYWRIGHT_JSON_OUTPUT_NAME: out },
+      env,
       timeout: 240_000
     });
   } catch {
@@ -441,17 +519,23 @@ export function verify(opts: {
   root: string;
   component: string;
   testDir: string;
+  componentFile?: string;
+  specFile?: string;
+  testCmd?: string;
   max?: number;
   log?: (s: string) => void;
 }): VerifyResult {
   const log = opts.log ?? (() => {});
-  const file = path.join(opts.root, 'examples', `${opts.component}.tsx`);
-  const spec = `${opts.component}.spec.ts`;
+  const file = opts.componentFile
+    ? path.resolve(opts.root, opts.componentFile)
+    : path.join(opts.root, 'examples', `${opts.component}.tsx`);
+  const spec = opts.specFile ? path.resolve(opts.root, opts.specFile) : `${opts.component}.spec.ts`;
+  const specPath = opts.specFile ? spec : path.join(opts.root, opts.testDir, spec);
   const original = fs.readFileSync(file, 'utf-8');
   const mutants = deriveMutants(original, opts.max ?? 30);
   const label = `${opts.component}-${path.basename(opts.testDir)}`;
 
-  const baseline = runSpec(opts.root, opts.testDir, spec, label);
+  const baseline = runSpec(opts.root, opts.testDir, spec, label, opts.testCmd);
   const green = [...baseline].filter(([, s]) => s === 'passed').map(([t]) => t);
   log(`baseline: ${green.length} passing, ${baseline.size - green.length} failing; ${mutants.length} mutants`);
 
@@ -467,7 +551,7 @@ export function verify(opts: {
   try {
     for (const m of mutants) {
       fs.writeFileSync(file, original.slice(0, m.start) + m.replacement + original.slice(m.end));
-      const r = runSpec(opts.root, opts.testDir, spec, label);
+      const r = runSpec(opts.root, opts.testDir, spec, label, opts.testCmd);
       const by = green.filter(t => r.get(t) !== 'passed');
       by.forEach(t => kills.set(t, (kills.get(t) ?? 0) + 1));
       results.push({ id: m.id, op: m.op, line: m.line, before: m.before, after: m.after, killed: by.length > 0, killedBy: by });
@@ -480,16 +564,17 @@ export function verify(opts: {
 
   const killed = results.filter(r => r.killed).length;
 
+  const specSrc = fs.existsSync(specPath) ? fs.readFileSync(specPath, 'utf-8') : '';
   const suspects = findSuspects(
     opts.component,
     green,
     results,
     mutants,
-    testFixtureProps(fs.readFileSync(path.join(opts.root, opts.testDir, spec), 'utf-8'), opts.component)
+    specSrc ? testFixtureProps(specSrc, opts.component) : new Map()
   );
   return {
     component: opts.component,
-    spec: path.join(opts.testDir, spec),
+    spec: opts.specFile ? path.relative(opts.root, specPath) || specPath : path.join(opts.testDir, spec),
     mutants: results,
     tests: [...baseline].map(([title, s]) => ({ title, baseline: s, kills: kills.get(title) ?? 0 })),
     score: { killed, total: results.length },
