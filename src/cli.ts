@@ -4,12 +4,15 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { TestGenerator } from './test-generator';
 import { writeReport } from './report';
-import { deriveMutants, parseVerifyArgs, verify } from './auto-mutate';
+import { deriveMutants, formatVerifyMarkdown, parseVerifyArgs, verify } from './auto-mutate';
 
 const args = process.argv.slice(2);
 
 async function main() {
-  console.log('\nTestGenAI - Playwright tests from React components + user stories\n');
+  const isMarkdownVerify = args[0] === 'verify' && args.some((a, i) => a === '--format' && args[i + 1] === 'markdown');
+  if (!isMarkdownVerify) {
+    console.log('\nTestGenAI - Playwright tests from React components + user stories\n');
+  }
   
   const command = args[0];
   
@@ -131,7 +134,21 @@ function handleVerify() {
   if (opts.dryRun) {
     const src = fs.readFileSync(targetFile, 'utf-8');
     const mutants = deriveMutants(src, opts.max);
-    console.log(`🧬 Dry run: ${mutants.length} mutant(s) derived from ${path.relative(process.cwd(), targetFile) || targetFile}\n`);
+    const rel = path.relative(process.cwd(), targetFile) || targetFile;
+    if (opts.format === 'markdown') {
+      const esc = (s: string) => s.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+      console.log(`### TestGenAI Verify Dry Run: \`${esc(opts.component)}\`\n`);
+      console.log(`${mutants.length} mutant(s) derived from \`${esc(rel)}\`.\n`);
+      if (mutants.length) {
+        console.log('| # | Operator | Line | Change |');
+        console.log('| --- | --- | --- | --- |');
+        for (const m of mutants) {
+          console.log(`| #${m.id} | ${esc(m.op)} | ${m.line} | \`${esc(m.before)}\` -> \`${esc(m.after)}\` |`);
+        }
+      }
+      return;
+    }
+    console.log(`🧬 Dry run: ${mutants.length} mutant(s) derived from ${rel}\n`);
     for (const m of mutants) {
       console.log(`  #${m.id} [${m.op}] line ${m.line}: ${m.before}  ->  ${m.after}`);
     }
@@ -139,7 +156,10 @@ function handleVerify() {
     return;
   }
   const specLabel = opts.specFile ?? `${opts.testDir}/${opts.component}.spec.ts`;
-  console.log(`🧬 Verifying ${specLabel} against mutants derived from ${path.relative(process.cwd(), targetFile) || targetFile}\n`);
+  const isMd = opts.format === 'markdown';
+  if (!isMd) {
+    console.log(`🧬 Verifying ${specLabel} against mutants derived from ${path.relative(process.cwd(), targetFile) || targetFile}\n`);
+  }
   const result = verify({
     root: process.cwd(),
     component: opts.component,
@@ -148,24 +168,28 @@ function handleVerify() {
     specFile: opts.specFile,
     testCmd: opts.testCmd,
     max: opts.max,
-    log: s => console.log('  ' + s)
+    log: isMd ? () => {} : s => console.log('  ' + s)
   });
   const suffix = opts.testDir === 'tests/e2e' ? '' : `-${path.basename(opts.testDir)}`;
   const out = opts.out ?? path.join('reports', `verify-${opts.component}${suffix}.json`);
   fs.mkdirSync(path.dirname(out), { recursive: true });
   fs.writeFileSync(out, JSON.stringify(result, null, 2));
-  console.log(`\n   ${result.score.killed}/${result.score.total} mutants killed`);
-  if (result.unproven.length) {
-    console.log(`   ⚠️  ${result.unproven.length} passing test(s) killed no mutant (unproven):`);
-    result.unproven.forEach(t => console.log(`      - ${t}`));
-  }
-  if (result.suspects.length) {
-    console.log(`   🚩 ${new Set(result.suspects.map(x => x.test)).size} passing test(s) claim something a surviving mutant deleted:`);
-    for (const x of result.suspects) {
-      console.log(`      - "${x.test}" says "${x.word}", but still passes with \`${x.identifier}\` removed (mutant #${x.mutant}, ${x.op}, line ${x.line})`);
+  if (isMd) {
+    console.log(formatVerifyMarkdown(result));
+  } else {
+    console.log(`\n   ${result.score.killed}/${result.score.total} mutants killed`);
+    if (result.unproven.length) {
+      console.log(`   ⚠️  ${result.unproven.length} passing test(s) killed no mutant (unproven):`);
+      result.unproven.forEach(t => console.log(`      - ${t}`));
     }
+    if (result.suspects.length) {
+      console.log(`   🚩 ${new Set(result.suspects.map(x => x.test)).size} passing test(s) claim something a surviving mutant deleted:`);
+      for (const x of result.suspects) {
+        console.log(`      - "${x.test}" says "${x.word}", but still passes with \`${x.identifier}\` removed (mutant #${x.mutant}, ${x.op}, line ${x.line})`);
+      }
+    }
+    console.log(`   Report: ${out}\n`);
   }
-  console.log(`   Report: ${out}\n`);
   if (opts.failOnSuspect && result.suspects.length > 0) {
     process.exit(1);
   }
@@ -212,6 +236,7 @@ Verify flags:
   --spec <path>                           Verify against a specific Playwright spec file
   --max <n>                               Max mutants to derive/run (default: 30)
   --out <path>                            JSON report output path
+  --format <text|markdown>                Output format (default: text)
   --test-cmd <cmd>                        Custom Playwright/test command (must write JSON to PLAYWRIGHT_JSON_OUTPUT_NAME)
   --dry-run                               List derived mutants without running Playwright
   --fail-on-suspect                       Exit with code 1 if any passing test is flagged as suspect
@@ -220,6 +245,7 @@ Examples:
   testgen generate src/Button.tsx stories/Button.story.md
   testgen batch src/components stories tests/e2e
   testgen verify Counter tests/r4 --max 24
+  testgen verify Counter --dry-run --format markdown
   testgen verify MyModal --file src/MyModal.tsx --dry-run
 
 Environment Variables:

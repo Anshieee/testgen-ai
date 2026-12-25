@@ -409,6 +409,8 @@ export function findSuspects(
 // runner
 // ---------------------------------------------------------------------------
 
+export type VerifyFormat = 'text' | 'markdown';
+
 export interface VerifyArgs {
   component: string;
   testDir: string;
@@ -417,6 +419,7 @@ export interface VerifyArgs {
   max: number;
   out?: string;
   testCmd?: string;
+  format: VerifyFormat;
   dryRun: boolean;
   failOnSuspect: boolean;
 }
@@ -428,6 +431,7 @@ export function parseVerifyArgs(args: string[], env: NodeJS.ProcessEnv = process
   let specFile: string | undefined;
   let out: string | undefined;
   let testCmd: string | undefined;
+  let format: VerifyFormat = 'text';
   let max = Number(env.TESTGEN_MAX_MUTANTS || 30);
   let dryRun = false;
   let failOnSuspect = false;
@@ -450,6 +454,12 @@ export function parseVerifyArgs(args: string[], env: NodeJS.ProcessEnv = process
       out = needValue(a, i++);
     } else if (a === '--test-cmd') {
       testCmd = needValue(a, i++);
+    } else if (a === '--format') {
+      const raw = needValue(a, i++);
+      if (raw !== 'text' && raw !== 'markdown') {
+        throw new Error(`Invalid value for --format: "${raw}" (expected "text" or "markdown")`);
+      }
+      format = raw;
     } else if (a === '--max') {
       const raw = needValue(a, i++);
       const parsed = Number(raw);
@@ -472,7 +482,57 @@ export function parseVerifyArgs(args: string[], env: NodeJS.ProcessEnv = process
   const testDir = positional[1] ?? (specFile ? path.dirname(specFile) : 'tests/e2e');
   if (!Number.isInteger(max) || max < 1) max = 30;
 
-  return { component, testDir, componentFile, specFile, max, out, testCmd, dryRun, failOnSuspect };
+  return { component, testDir, componentFile, specFile, max, out, testCmd, format, dryRun, failOnSuspect };
+}
+
+/** Format a VerifyResult as a concise Markdown report suitable for PR comments or $GITHUB_STEP_SUMMARY. */
+export function formatVerifyMarkdown(result: VerifyResult): string {
+  const esc = (s: string) => s.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
+  const pct = result.score.total > 0 ? Math.round((result.score.killed / result.score.total) * 100) : 0;
+  const suspectTests = new Set(result.suspects.map(x => x.test)).size;
+  const lines: string[] = [
+    `### TestGenAI Verify: \`${esc(result.component)}\``,
+    '',
+    `| Metric | Result |`,
+    `| --- | --- |`,
+    `| Spec | \`${esc(result.spec)}\` |`,
+    `| Mutants killed | **${result.score.killed} / ${result.score.total}** (${pct}%) |`,
+    `| Unproven tests | ${result.unproven.length} |`,
+    `| Suspect tests | ${suspectTests} |`
+  ];
+
+  if (result.suspects.length > 0) {
+    lines.push(
+      '',
+      '#### 🚩 Suspect tests (title claims behavior a surviving mutant deleted)',
+      '',
+      '| Test | Claimed word | Removed identifier | Mutant | Line |',
+      '| --- | --- | --- | --- | --- |',
+      ...result.suspects.map(
+        x => `| ${esc(x.test)} | \`${esc(x.word)}\` | \`${esc(x.identifier)}\` | #${x.mutant} (${esc(x.op)}) | ${x.line} |`
+      )
+    );
+  }
+
+  if (result.unproven.length > 0) {
+    lines.push('', '#### Unproven passing tests (killed 0 mutants)', '', ...result.unproven.map(t => `- ${t}`));
+  }
+
+  const survived = result.mutants.filter(m => !m.killed);
+  if (survived.length > 0) {
+    lines.push(
+      '',
+      '<details><summary>Surviving mutants (' + survived.length + ')</summary>',
+      '',
+      '| # | Operator | Line | Change |',
+      '| --- | --- | --- | --- |',
+      ...survived.map(m => `| #${m.id} | ${esc(m.op)} | ${m.line} | \`${esc(m.before)}\` -> \`${esc(m.after)}\` |`),
+      '',
+      '</details>'
+    );
+  }
+
+  return lines.join('\n');
 }
 
 function runSpec(

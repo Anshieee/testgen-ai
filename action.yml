@@ -32,6 +32,10 @@ inputs:
     description: Fail the step if any passing test is flagged as suspect
     required: false
     default: 'false'
+  format:
+    description: Output format (text or markdown; markdown also appends to GITHUB_STEP_SUMMARY)
+    required: false
+    default: text
   out:
     description: Path to write the JSON report
     required: false
@@ -56,12 +60,23 @@ runs:
         INPUT_MAX: ${{ inputs.max-mutants }}
         INPUT_TEST_CMD: ${{ inputs.test-cmd }}
         INPUT_FAIL_ON_SUSPECT: ${{ inputs.fail-on-suspect }}
+        INPUT_FORMAT: ${{ inputs.format }}
         INPUT_OUT: ${{ inputs.out }}
         ACTION_PATH: ${{ github.action_path }}
       run: |
-        ARGS=("$INPUT_COMPONENT" "$INPUT_TEST_DIR" "--max" "$INPUT_MAX" "--out" "$INPUT_OUT")
+        ARGS=("$INPUT_COMPONENT" "$INPUT_TEST_DIR" "--max" "$INPUT_MAX" "--out" "$INPUT_OUT" "--format" "$INPUT_FORMAT")
         [ -n "$INPUT_FILE" ] && ARGS+=("--file" "$INPUT_FILE")
         [ -n "$INPUT_SPEC" ] && ARGS+=("--spec" "$INPUT_SPEC")
         [ -n "$INPUT_TEST_CMD" ] && ARGS+=("--test-cmd" "$INPUT_TEST_CMD")
         [ "$INPUT_FAIL_ON_SUSPECT" = "true" ] && ARGS+=("--fail-on-suspect")
-        node "$ACTION_PATH/dist/cli.js" verify "${ARGS[@]}"
+        if [ "$INPUT_FORMAT" = "markdown" ] && [ -n "$GITHUB_STEP_SUMMARY" ]; then
+          set +e
+          OUT="$(node "$ACTION_PATH/dist/cli.js" verify "${ARGS[@]}")"
+          STATUS=$?
+          set -e
+          printf '%s\n' "$OUT"
+          printf '%s\n' "$OUT" >> "$GITHUB_STEP_SUMMARY"
+          exit $STATUS
+        else
+          node "$ACTION_PATH/dist/cli.js" verify "${ARGS[@]}"
+        fi

@@ -163,3 +163,91 @@ test('parseVerifyArgs rejects invalid flags and missing values', () => {
   assert.throws(() => parseVerifyArgs(['Counter', '--max', '0']), /Invalid value/);
   assert.throws(() => parseVerifyArgs(['Counter', '--max', 'abc']), /Invalid value/);
 });
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { formatVerifyMarkdown, testFixtureProps } = require('../../dist/auto-mutate.js');
+const { clearFixtureCache } = require('../../dist/fixture-reader.js');
+
+test('parseVerifyArgs supports --format text|markdown and rejects invalid formats', () => {
+  assert.equal(parseVerifyArgs(['Counter'], {}).format, 'text');
+  assert.equal(parseVerifyArgs(['Counter', '--format', 'markdown'], {}).format, 'markdown');
+  assert.throws(() => parseVerifyArgs(['Counter', '--format', 'xml'], {}), /Invalid value for --format/);
+  assert.throws(() => parseVerifyArgs(['Counter', '--format'], {}), /Missing value/);
+});
+
+test('formatVerifyMarkdown produces clean Markdown table with suspects, unproven, and escaping', () => {
+  const md = formatVerifyMarkdown({
+    component: 'Counter',
+    spec: 'tests/r4/Counter.spec.ts',
+    mutants: [
+      { id: 1, op: 'guard removed', line: 41, before: 'if (count >= max) return;', after: 'if (false) return;', killed: false, killedBy: [] },
+      { id: 2, op: 'handler removed', line: 63, before: 'onClick={inc}', after: 'onClick={undefined}', killed: true, killedBy: ['increments'] }
+    ],
+    tests: [],
+    score: { killed: 1, total: 2 },
+    unproven: ['renders label | default'],
+    suspects: [
+      { test: 'disabled at | maximum', mutant: 1, op: 'guard removed', word: 'maximum', identifier: 'max', line: 41 }
+    ]
+  });
+
+  assert.match(md, /### TestGenAI Verify: `Counter`/);
+  assert.match(md, /\*\*1 \/ 2\*\* \(50%\)/);
+  assert.match(md, /disabled at \\\| maximum/);
+  assert.match(md, /`max`/);
+  assert.match(md, /renders label \| default/);
+  assert.match(md, /Surviving mutants \(1\)/);
+});
+
+test('testFixtureProps maps variants, handles escaped quotes, and tolerates missing fixtures', () => {
+  const prev = process.env.TESTGEN_FIXTURES;
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'testgen-fixtures-'));
+  try {
+    const fixtureFile = path.join(tmpDir, 'fixtures.tsx');
+    fs.writeFileSync(
+      fixtureFile,
+      `
+export const fixtures = {
+  Counter: {
+    default: { props: { initialValue: 0, max: 10 } },
+    disabled: { props: { initialValue: 0, disabled: true, max: 10 } }
+  }
+};
+`
+    );
+    process.env.TESTGEN_FIXTURES = fixtureFile;
+    clearFixtureCache();
+
+    const spec = `
+test('stays disabled when user\\'s counter hits max', async ({ page }) => {
+  await page.goto('/?component=Counter&variant=disabled');
+});
+test('starts at zero', async ({ page }) => {
+  await page.goto('/?component=Counter&variant=default');
+});
+test('unknown variant is ignored', async ({ page }) => {
+  await page.goto('/?component=Counter&variant=missing');
+});
+`;
+    const map = testFixtureProps(spec, 'Counter');
+    assert.deepEqual(map.get("stays disabled when user's counter hits max"), {
+      initialValue: '0',
+      disabled: 'true',
+      max: '10'
+    });
+    assert.deepEqual(map.get('starts at zero'), { initialValue: '0', max: '10' });
+    assert.equal(map.has('unknown variant is ignored'), false);
+
+    // Missing fixture file returns empty Map without throwing
+    process.env.TESTGEN_FIXTURES = path.join(tmpDir, 'does-not-exist.tsx');
+    clearFixtureCache();
+    assert.equal(testFixtureProps(spec, 'Counter').size, 0);
+  } finally {
+    if (prev === undefined) delete process.env.TESTGEN_FIXTURES;
+    else process.env.TESTGEN_FIXTURES = prev;
+    clearFixtureCache();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
