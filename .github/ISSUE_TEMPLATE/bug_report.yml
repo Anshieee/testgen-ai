@@ -1,0 +1,42 @@
+name: Bug report
+description: Report a bug in test generation, mutation testing, the lie detector, or the MCP server
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for taking the time to report a bug!
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Generator / rule engine (src/assertion-synthesizer.ts)
+        - Mutation / lie detector (src/auto-mutate.ts)
+        - CLI (src/cli.ts)
+        - MCP server (src/mcp-server.ts)
+        - HTML report / harness
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the unexpected behavior or false alarm.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Component snippet or path
+        2. Command run (e.g. `testgen verify Counter --dry-run`)
+        3. Output received vs expected
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      placeholder: Node v22, OS, TestGenAI v0.2.0

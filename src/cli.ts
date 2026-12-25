@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { TestGenerator } from './test-generator';
 import { writeReport } from './report';
-import { verify } from './auto-mutate';
+import { deriveMutants, parseVerifyArgs, verify } from './auto-mutate';
 
 const args = process.argv.slice(2);
 
@@ -109,18 +109,50 @@ async function handleBatch() {
 }
 
 function handleVerify() {
-  const component = args[1];
-  const testDir = args[2] || 'tests/e2e';
-  const max = Number(process.env.TESTGEN_MAX_MUTANTS || 30);
-  if (!component) {
-    console.error('❌ Usage: testgen verify <Component> [testDir]');
+  let opts;
+  try {
+    opts = parseVerifyArgs(args.slice(1));
+  } catch (err) {
+    console.error(`❌ ${err instanceof Error ? err.message : String(err)}`);
+    console.error('Usage: testgen verify <Component> [testDir] [--file <path>] [--spec <path>] [--max <n>] [--out <path>] [--test-cmd <cmd>] [--dry-run] [--fail-on-suspect]');
     process.exit(1);
   }
-  console.log(`🧬 Verifying ${testDir}/${component}.spec.ts against mutants derived from examples/${component}.tsx\n`);
-  const result = verify({ root: process.cwd(), component, testDir, max, log: s => console.log('  ' + s) });
-  const suffix = testDir === 'tests/e2e' ? '' : `-${path.basename(testDir)}`;
-  const out = path.join('reports', `verify-${component}${suffix}.json`);
-  fs.mkdirSync('reports', { recursive: true });
+  if (!opts.component) {
+    console.error('❌ Usage: testgen verify <Component> [testDir] [--file <path>] [--spec <path>] [--dry-run]');
+    process.exit(1);
+  }
+  const targetFile = opts.componentFile
+    ? path.resolve(process.cwd(), opts.componentFile)
+    : path.join(process.cwd(), 'examples', `${opts.component}.tsx`);
+  if (!fs.existsSync(targetFile)) {
+    console.error(`❌ Component file not found: ${targetFile}`);
+    process.exit(1);
+  }
+  if (opts.dryRun) {
+    const src = fs.readFileSync(targetFile, 'utf-8');
+    const mutants = deriveMutants(src, opts.max);
+    console.log(`🧬 Dry run: ${mutants.length} mutant(s) derived from ${path.relative(process.cwd(), targetFile) || targetFile}\n`);
+    for (const m of mutants) {
+      console.log(`  #${m.id} [${m.op}] line ${m.line}: ${m.before}  ->  ${m.after}`);
+    }
+    console.log('');
+    return;
+  }
+  const specLabel = opts.specFile ?? `${opts.testDir}/${opts.component}.spec.ts`;
+  console.log(`🧬 Verifying ${specLabel} against mutants derived from ${path.relative(process.cwd(), targetFile) || targetFile}\n`);
+  const result = verify({
+    root: process.cwd(),
+    component: opts.component,
+    testDir: opts.testDir,
+    componentFile: opts.componentFile,
+    specFile: opts.specFile,
+    testCmd: opts.testCmd,
+    max: opts.max,
+    log: s => console.log('  ' + s)
+  });
+  const suffix = opts.testDir === 'tests/e2e' ? '' : `-${path.basename(opts.testDir)}`;
+  const out = opts.out ?? path.join('reports', `verify-${opts.component}${suffix}.json`);
+  fs.mkdirSync(path.dirname(out), { recursive: true });
   fs.writeFileSync(out, JSON.stringify(result, null, 2));
   console.log(`\n   ${result.score.killed}/${result.score.total} mutants killed`);
   if (result.unproven.length) {
@@ -134,6 +166,9 @@ function handleVerify() {
     }
   }
   console.log(`   Report: ${out}\n`);
+  if (opts.failOnSuspect && result.suspects.length > 0) {
+    process.exit(1);
+  }
 }
 
 function handleReport() {
@@ -167,17 +202,30 @@ Usage: testgen <command> [options]
 Commands:
   generate <component> <story> [output]   Generate tests for a single component
   batch [components] [stories] [output]   Generate tests in batch mode
-  verify <Component> [testDir]             Auto-derived mutants: which tests catch real bugs
-  report [out.html]                        HTML report: criteria, rules, results, bugs caught
-  version, -v                              Show version
-  help, -h                                 Show this help
+  verify <Component> [testDir] [flags]    Auto-derived mutants: which tests catch real bugs
+  report [out.html]                       HTML report: criteria, rules, results, bugs caught
+  version, -v                             Show version
+  help, -h                                Show this help
+
+Verify flags:
+  --file <path>                           Mutate a specific component file (outside examples/)
+  --spec <path>                           Verify against a specific Playwright spec file
+  --max <n>                               Max mutants to derive/run (default: 30)
+  --out <path>                            JSON report output path
+  --test-cmd <cmd>                        Custom Playwright/test command (must write JSON to PLAYWRIGHT_JSON_OUTPUT_NAME)
+  --dry-run                               List derived mutants without running Playwright
+  --fail-on-suspect                       Exit with code 1 if any passing test is flagged as suspect
 
 Examples:
   testgen generate src/Button.tsx stories/Button.story.md
   testgen batch src/components stories tests/e2e
+  testgen verify Counter tests/r4 --max 24
+  testgen verify MyModal --file src/MyModal.tsx --dry-run
 
 Environment Variables:
-  TESTGEN_FIXTURES                         Harness fixtures file (default: harness/fixtures.tsx)
+  TESTGEN_FIXTURES                        Harness fixtures file (default: harness/fixtures.tsx)
+  TESTGEN_MAX_MUTANTS                     Default max mutants for verify (default: 30)
+  TESTGEN_VERIFY_WORKERS                  Playwright workers for verify (default: 2)
 `);
 }
 

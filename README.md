@@ -2,39 +2,148 @@
 
 **AI-written tests can lie. TestGenAI makes every test prove itself.**
 
-🎬 **Demo video (2:49):** [docs/demo.mp4](docs/demo.mp4) · Built for the IBM Bob Hackathon 2026 · Repo: https://github.com/pranuthi777/testgen-ai
+[![CI](https://github.com/pranuthi777/testgen-ai/actions/workflows/testgen.yml/badge.svg)](https://github.com/pranuthi777/testgen-ai/actions/workflows/testgen.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Node](https://img.shields.io/badge/Node-%3E%3D18-brightgreen.svg)](package.json)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5.x-3178C6.svg)](tsconfig.json)
+[![Playwright](https://img.shields.io/badge/Playwright-E2E-2EAD33.svg)](playwright.config.ts)
+[![MCP](https://img.shields.io/badge/MCP-Server-8A2BE2.svg)](src/mcp-server.ts)
 
-A green test suite is not the same as a useful one. Our first version generated 63 passing Playwright tests that caught only **3 of 28** planted bugs. TestGenAI now turns a React component plus a plain-English user story into Playwright tests, and it refuses to trust any test, its own included, until that test has caught a real bug.
+🎬 **Demo video (2:49):** [docs/demo.mp4](docs/demo.mp4) · Works as a **standalone CLI**, **GitHub Action**, or **MCP server** (OpenAI Codex, Claude Code, Cursor, Cline, IBM Bob)
 
-| Layer | What it does | Who does it |
-|---|---|---|
-| **1. Generate** | Reads the component's JSX and the story's acceptance criteria. Each criterion becomes a named-rule assertion, or an honest `test.fixme()` when no rule can prove it. | TestGenAI (static analysis + 57 named rules, no LLM, deterministic) |
-| **2. Audit** | Reviews the tests against the story, flags tests that assert the wrong thing, triages every surviving mutant with parallel subagents, and writes the tests that were missing. | **IBM Bob**, via our MCP server, 🧪 Test Engineer mode and parallel subagents |
-| **3. Prove** | `testgen verify` mutates the component automatically (callbacks not called, conditions inverted, guards removed, off-by-one…) and re-runs the suite. A test that never fails is **unproven**. A test whose title names a behaviour that a surviving mutant removed is a **🚩 suspect**. | TestGenAI |
+A green test suite is not the same as a useful one. Our first version generated **63 passing Playwright tests** that caught only **3 of 28** planted bugs. TestGenAI turns a React component plus a plain-English user story into deterministic Playwright tests — and uses **automatic mutation testing** (`testgen verify`) to refuse to trust any test, AI-written or human-written, until that test actually catches a bug.
+
+| Layer | What it does | How it runs |
+| --- | --- | --- |
+| **1. Generate** | Reads the component's JSX and the story's acceptance criteria. Each criterion becomes a named-rule assertion, or an honest `test.fixme()` when no rule can prove it. | Static analysis + 57 named rules — no LLM, deterministic |
+| **2. Audit** | Reviews generated tests against the story, flags wrong assertions, triages surviving mutants, and fills pending gaps. | Any MCP-compatible coding agent (Codex, Claude Code, Cursor, Cline, IBM Bob) or a human |
+| **3. Prove** | `testgen verify` mutates the component automatically (callbacks skipped, conditions inverted, guards removed, off-by-one…) and re-runs the suite. Passing tests that catch nothing are **unproven**; tests whose title names behavior a surviving mutant removed are **🚩 suspect**. | Standalone CLI, MCP tool, or composite GitHub Action |
+
+---
+
+## Quick start
+
+```bash
+git clone https://github.com/pranuthi777/testgen-ai.git && cd testgen-ai
+npm install
+npx playwright install chromium
+
+# 1. Generate a deterministic spec from a React component + user story
+npm run testgen -- examples/Toggle.tsx examples/Toggle.story.md
+
+# 2. Run the generated Playwright spec
+npx playwright test tests/e2e/Toggle.spec.ts
+
+# 3. Prove the tests with mutation testing (the lie detector)
+npx ts-node src/cli.ts verify Toggle
+
+# 4. Preview derived mutants instantly (no browser required)
+npx ts-node --transpile-only src/cli.ts verify Toggle --dry-run
+
+# 5. Build the interactive HTML report dashboard
+npx ts-node src/cli.ts report reports/index.html
+```
+
+### Use `testgen verify` on any React + Playwright project
+
+You don't have to adopt TestGenAI's generator to use the mutation lie detector:
+
+```bash
+# Inspect mutants on any React component without running tests
+npx ts-node src/cli.ts verify MyModal --file ../app/src/MyModal.tsx --dry-run
+
+# Run your own Playwright command against each derived mutant
+npx ts-node src/cli.ts verify MyModal \
+  --file ../app/src/MyModal.tsx \
+  --spec ../app/tests/MyModal.spec.ts \
+  --max 20 \
+  --test-cmd "npx playwright test tests/MyModal.spec.ts --reporter=json" \
+  --fail-on-suspect \
+  --out reports/verify-MyModal.json
+```
+
+> **Note:** `testgen verify` temporarily edits the target component file to apply each mutant and always restores it in a `finally` block (and on `SIGINT`/`SIGTERM`/`SIGHUP`). Commit or stash local changes before running it.
+
+### GitHub Action
+
+```yaml
+- uses: pranuthi777/testgen-ai@v0.2.0
+  with:
+    component: Counter
+    test-dir: tests/r4
+    max-mutants: 24
+    fail-on-suspect: true
+```
+
+See [`action.yml`](action.yml) for all inputs and outputs.
+
+---
+
+## Use with any MCP coding agent
+
+`src/mcp-server.ts` is a standard stdio **Model Context Protocol** server exposing four tools:
+
+- `testgen_analyze` — inspect props, state, callbacks, `data-testid`s, and fixture variants
+- `testgen_generate` — turn a component + `.story.md` into a deterministic Playwright spec
+- `testgen_run` — run the generated spec and return a structured summary
+- `testgen_verify` — mutate the component and return killed/survived mutants, unproven tests, and 🚩 suspects
+
+It reloads rules on every call, prints the commit SHA of the active rules, streams progress notifications during long Playwright runs, and cleans up the local Vite harness on exit.
+
+### Example MCP config (Claude Code, Cursor, Cline, IBM Bob, Codex)
+
+```json
+{
+  "mcpServers": {
+    "testgen-ai": {
+      "command": "npx",
+      "args": ["ts-node", "--transpile-only", "src/mcp-server.ts"],
+      "env": {
+        "TESTGEN_ROOT": "/absolute/path/to/testgen-ai"
+      }
+    }
+  }
+}
+```
+
+For OpenAI Codex (`~/.codex/config.toml`):
+
+```toml
+[mcp_servers.testgen-ai]
+command = "npx"
+args = ["ts-node", "--transpile-only", "src/mcp-server.ts"]
+env = { TESTGEN_ROOT = "/absolute/path/to/testgen-ai" }
+```
+
+Verify all MCP tools locally with:
+
+```bash
+npm run mcp:smoke
+```
 
 ---
 
 ## What we measured
 
-Every number below comes from a committed report in `reports/` or from a committed test file. Nothing is estimated.
+Every number below comes from a committed report in `reports/` or a committed test file. Nothing is estimated.
 
 ### 1. Green is not the same as useful
 
 | Suite | Tests passing | Planted bugs caught |
-|---|---|---|
+| --- | --- | --- |
 | v1 generator (`tests/e2e-baseline/`) | 63 | **3 / 28** |
 | Current generator, the same 28 bugs | 201 | **27 / 28** |
 | Current generator, all 47 bugs (17 components) | 201 | **41 / 47** |
-| + Bob's tests (`tests/bob/`) | 201 + 83 | **46 / 47** |
+| + Agent gap tests (`tests/bob/`) | 201 + 83 | **46 / 47** |
 
 Planted bugs are hand-written in `scripts/mutation-check.ts` (`npm run mutation`).
 
 ### 2. Blind rounds: the generator on components it has never seen
 
-For each round, we froze the rules (git tags `heldout-freeze` … `heldout-freeze-5` for rounds 2–6; round 1 ran before any rule change). Bob then wrote a new component and story, instructed **not to open `src/` or `tests/`** (rounds 3–6 ran in the Test Engineer mode, which can only edit components, stories and fixtures), and we committed the generated spec unedited before making any fix. Afterwards we fixed each fault *generically* and checked that every other spec regenerates byte-identical.
+For each round, we froze the rules (git tags `heldout-freeze` … `heldout-freeze-5` for rounds 2–6; round 1 ran before any rule change). An agent then wrote a new component and story without opening `src/` or `tests/` (rounds 3–6 ran in the restricted Test Engineer mode, which can only edit components, stories, and fixtures), and we committed the generated spec unedited before making any fix. Afterwards we fixed each fault *generically* and verified that every other spec regenerated byte-identical.
 
-| Round | Component (written by Bob) | Correct | Pending (honest `fixme`) | Flawed | After generic fixes |
-|---|---|---|---|---|---|
+| Round | Component | Correct | Pending (honest `fixme`) | Flawed | After generic fixes |
+| --- | --- | --- | --- | --- | --- |
 | R1 | Toggle | 3 / 10 | 7 | 0 | 10 / 10 |
 | R2 | Rating | 4 / 12 | 7 | 1 | 10 / 12 |
 | R3 | Alert | 1 / 11 | 7 | 3 | 11 / 11 |
@@ -42,15 +151,15 @@ For each round, we froze the rules (git tags `heldout-freeze` … `heldout-freez
 | R5 | CharTextarea | 0 / 12 | 8 | 4 | 11 / 12 |
 | R6 | SearchBox | 1 / 12 | 6 | 5, all **failing** (none green) | 11 / 12 |
 
-These are not flattering numbers, and that is the point. On unseen code, a rule-based generator (like an LLM) will sometimes write tests that check the wrong thing. **All 17 flawed tests were flagged by Bob's audit.** That result is why layers 2 and 3 exist.
+These are not flattering numbers, and that is the point. On unseen code, a rule-based generator (like an LLM) will sometimes write tests that check the wrong thing. **All 17 flawed tests were flagged during audit.** That result is why layers 2 and 3 exist.
 
-Round 6 taught us something about our own tooling too: Bob's MCP server had been running since before the freeze and served older rules. Regenerated with the frozen tag, round 6 is 2 correct / 6 pending / 4 flawed; `reports/heldout.json` records both. The server now reloads the rules on every call and prints the commit they come from.
+Round 6 also surfaced a subtle MCP bug: a long-lived server had served rules from before the freeze. Regenerated with the frozen tag, round 6 is 2 correct / 6 pending / 4 flawed; `reports/heldout.json` records both. The server now reloads rules on every call and prints the commit SHA they came from.
 
 ### 3. The lie detector
 
 Here is round 4's unedited Counter suite run through `testgen verify`:
 
-```
+```text
 $ TESTGEN_MAX_MUTANTS=24 npx ts-node src/cli.ts verify Counter tests/r4
    3/24 mutants killed
    🚩 2 passing test(s) claim something a surviving mutant deleted:
@@ -60,12 +169,12 @@ $ TESTGEN_MAX_MUTANTS=24 npx ts-node src/cli.ts verify Counter tests/r4
 
 Those are exactly the two tests that lied: both were green, and neither checked what its title claimed (they load the fully *disabled* counter, so the button is disabled for the wrong reason). No human had to read them.
 
-#### Every generated suite, proven, then completed by Bob
+#### Every generated suite, proven, then completed
 
-`testgen verify` on all 17 generated suites (up to 20 auto-derived mutants each, 13 mutation operators). Then, in sessions 09–11, **IBM Bob ran parallel subagents** (4, 5 and 6 at a time) that read each report, classified every surviving mutant as *equivalent*, *out-of-story* or a real *gap*, and wrote tests for the gaps in `tests/bob/`; `testgen_verify` re-checked each one through MCP. Same mutants, a mutant counts as killed if either suite kills it:
+`testgen verify` across all 17 generated suites (up to 20 auto-derived mutants each, 13 mutation operators), followed by parallel-subagent mutant triage writing gap tests in `tests/bob/`:
 
-| Component | Generated suite | + Bob's tests | Unproven tests | 🚩 Suspects |
-|---|---|---|---|---|
+| Component | Generated suite | + Agent tests | Unproven tests | 🚩 Suspects |
+| --- | --- | --- | --- | --- |
 | Accordion | 6 / 9 | **9 / 9** | 3 | 0 |
 | Alert | 9 / 9 | – | 1 | 0 |
 | Button | 5 / 5 | – | 0 | 0 |
@@ -85,74 +194,47 @@ Those are exactly the two tests that lied: both were green, and neither checked 
 | Tooltip | 9 / 11 | **11 / 11** | 0 | 0 |
 | **All 17** | **198 / 259** (76%) | **234 / 259** (90%) | 37 | 6 |
 
-Of the 25 mutants that still survive, 13 change only CSS classes that no acceptance criterion mentions, and 8 remove guards that other code already enforces (for example the Counter's bounds, now guarded three times after Bob's clamp fix). 4 remain open: two off-by-one comparisons in Stepper, a Pagination prop default and a Dropdown state reset. For each out-of-story behaviour Bob wrote the acceptance criterion it would add (`bob_sessions/11-mutant-triage-remaining.md`), so the triage doubles as a review of the stories themselves.
+Of the 25 mutants that still survive, 13 change only CSS classes that no acceptance criterion mentions, and 8 remove guards already enforced elsewhere (for example the Counter's triple-guarded bounds). 4 remain open: two off-by-one comparisons in Stepper, a Pagination prop default, and a Dropdown state reset.
 
-#### Who checks the lie detector? Bob does.
+#### Who checks the lie detector? An independent audit does.
 
-In session 10 a separate Bob subagent independently audited every suspect the detector had raised (`bob_sessions/10-triage-and-lie-detector-audit.md`):
+Every suspect raised by the detector was independently audited (`bob_sessions/10-triage-and-lie-detector-audit.md`):
 
-| Verdict | Count | |
-|---|---|---|
-| **Real**: the test does not check what its title claims | 3 | both round-4 boundary tests, and a Dropdown filter test that is tautological: with the option labels removed it searches for `""` and still passes |
-| **False alarm**: the title word matched, the mutant changed something else | 6 | e.g. "aria-**label**" vs a visible `{label}` span |
-| **Redundant**: the mutant cannot change behaviour | 1 | Counter's triple-guarded bounds |
+| Verdict | Count | Notes |
+| --- | --- | --- |
+| **Real** | 3 | Both round-4 boundary tests, plus a tautological Dropdown filter test that searches for `""` with option labels removed |
+| **False alarm** | 6 | e.g. title word `"aria-label"` matching visible `{label}` span |
+| **Redundant** | 1 | Counter's triple-guarded bounds |
 
-Two of the false alarms came from a changed prop *default* that the test's fixture overrides anyway; Bob pointed this out and the detector now ignores such mutants. Every real finding is still flagged. We publish the false alarms because a lie detector you can't audit is just another thing to trust.
+Two of the false alarms came from a changed prop *default* overridden by the test's fixture; the detector now ignores such mutants while keeping every real finding flagged.
 
-### 4. Bob fills the gaps
+### 4. Filling `test.fixme()` gaps
 
-TestGenAI left 4 of Pagination's layout criteria as `test.fixme()`. We planted 4 layout bugs **before** asking Bob to write tests for them (`bob_sessions/06`).
+TestGenAI left 4 of Pagination's layout criteria as `test.fixme()`. We planted 4 layout bugs **before** asking an agent to write tests for them (`bob_sessions/06`):
 
 | Suite | Layout bugs caught | All Pagination bugs |
-|---|---|---|
+| --- | --- | --- |
 | Generated only | 1 / 4 | 3 / 6 |
-| Bob's tests only | **4 / 4** | 4 / 6 |
+| Agent tests only | **4 / 4** | 4 / 6 |
 | Together | **4 / 4** | **6 / 6** |
 
-### 5. A real bug, found by a generated test and fixed by Bob
+### 5. A real bug, found by a generated test
 
-After round 4 we added numeric-state rules (counters, quantity pickers). `numeric-clamp` does boundary-value analysis on its own: it picks the fixture whose step (3) does not divide the range (0–10). On the Counter Bob had written blind, that test failed:
+After round 4 we added numeric-state rules (counters, quantity pickers). `numeric-clamp` performs boundary-value analysis automatically by picking the fixture whose step (3) does not divide the range (0–10). On the Counter written blind in round 4, that test failed:
 
-```
+```text
 Error: expect(received).toBeLessThanOrEqual(expected)
 Expected: <= 10
 Received:    12
 ```
 
-The counter went 9 → 12 past its maximum. In `bob_sessions/07`, Bob confirmed the failure, changed only `examples/Counter.tsx` (clamping the next value to `[min, max]`), and re-ran the spec: 10/10 pass.
-
----
-
-## Built with IBM Bob
-
-Bob is part of the build loop, not a single prompt: it wrote the blind-round components, audited the generator, fixed a real bug, triaged every surviving mutant with parallel subagents, and audited our own lie detector. Every session is exported in [`bob_sessions/`](bob_sessions/) with its consumption screenshot.
-
-| # | Session | What Bob did | Bobcoins |
-|---|---|---|---|
-| 01 | Toggle (blind R1) | Wrote an unseen component + story; audited the output | 1.53 |
-| 02 | Rating (blind R2) | Same | 0.918 |
-| 03 | Alert (blind R3) | Same, and found 3 flawed tests | 0.477 |
-| 04 | Counter (blind R4) | Same, and found 4 flawed tests | 1.34 |
-| 05 | CharTextarea (blind R5) | Same, and found 4 flawed tests | 0.504 |
-| 06 | Pagination gap tests | Wrote tests for the 4 pending criteria; they caught 4/4 | 0.650 |
-| 07 | Counter bug fix | A generated test caught a real bug in round 4's Counter (9 → 12 past max 10); Bob fixed the component | 0.198 |
-| 08 | SearchBox (blind R6) | Wrote an unseen component + story, generated and ran the spec via MCP, audited it: found all 5 flawed tests | 0.495 |
-| 09 | Mutant triage ×4, **parallel subagents** | 4 subagents (Counter, Rating, Pagination, Dropdown) classified every surviving mutant and wrote gap tests; the parent verified each via MCP and tightened its own weak test | 6.11 |
-| 10 | Triage ×4 + **lie-detector audit**, 5 parallel subagents | DataTable, FileUpload, Stepper, Tooltip; a 5th subagent audited all 10 suspects: 3 real, 6 false alarms, 1 redundant, and exposed a detector blind spot we then fixed | 8.53 |
-| 11 | Triage ×6, **6 parallel subagents** | Tabs, SearchBox, CharTextarea, Accordion, LoginForm, Toggle; 55 tests, all green, every gap mutant killed | 15.70 |
-| | **Total** | 11 sessions · 83 Bob-written tests · mutants killed 76% → 90% | **≈ 36.5 of 40** |
-
-The Bob integration is in `.bob/`:
-
-- **`.bob/mcp.json`** registers `src/mcp-server.ts`, so Bob can call `testgen_analyze`, `testgen_generate`, `testgen_run` and `testgen_verify` (the lie detector) directly. The long-running tools stream progress notifications and have hard caps, so they never hang Bob, and the server reloads the rules on every call.
-- **`.bob/custom_modes.yaml`** defines 🧪 **Test Engineer** mode. It can only edit `examples/*.tsx`, `examples/*.story.md` and `harness/fixtures.tsx`, so during blind rounds 3–6 Bob could not quietly edit the generator or its tests.
-- **`.bob/skills/testgen`** is a skill that teaches Bob the generate → audit → verify workflow.
+The counter went 9 → 12 past its maximum. After clamping the next value to `[min, max]` in `examples/Counter.tsx`, all 10/10 tests passed.
 
 ---
 
 ## How it works
 
-```
+```text
 Component.tsx ─┐                     ┌─> named-rule assertion   (proved by a rule)
                ├─> JSX analysis ─────┤
 Story.md ──────┘   + rule engine     └─> test.fixme('…')        (honest: "I can't prove this")
@@ -167,50 +249,66 @@ Story.md ──────┘   + rule engine     └─> test.fixme('…')    
 
 Rules refuse rather than guess. `polarityOk` rejects an assertion whose direction contradicts the criterion ("does *not* call…"). `preconditionNamesVariant` refuses criteria whose precondition the harness can't set up. `enabledInVariant` refuses to click an element that the variant renders disabled.
 
-## Quick start
-
-```bash
-git clone https://github.com/pranuthi777/testgen-ai.git && cd testgen-ai
-npm install
-npx playwright install chromium
-npm run testgen -- examples/Toggle.tsx examples/Toggle.story.md   # → tests/e2e/Toggle.spec.ts
-npx playwright test tests/e2e/Toggle.spec.ts
-npx ts-node src/cli.ts verify Toggle                                # prove the tests
-npx ts-node src/cli.ts report reports/index.html                    # HTML dashboard
-```
+---
 
 ## Reproduce every number
 
 ```bash
-npm run testgen:all            # regenerate all specs (byte-identical to the committed ones)
-npx playwright test            # 201 passed, 23 skipped (the honest test.fixme() criteria), 0 failed
-npm run mutation               # planted bugs → reports/mutation-generated.json
+npm run test:unit                                                       # fast unit tests (no browser)
+npm run testgen:all                                                     # regenerate specs (byte-identical)
+npx playwright test                                                     # 201 passed, 23 skipped, 0 failed
+npm run mutation                                                        # planted bugs -> reports/mutation-generated.json
 TESTGEN_MAX_MUTANTS=24 npx ts-node src/cli.ts verify Counter tests/r4   # the lie detector example
-TESTGEN_MAX_MUTANTS=20 npx ts-node src/cli.ts verify <Component>     # any suite; writes reports/verify-<Component>.json
-npx ts-node --transpile-only scripts/mcp-smoke.ts Counter             # every MCP tool, as Bob calls them
+TESTGEN_MAX_MUTANTS=20 npx ts-node src/cli.ts verify <Component>        # writes reports/verify-<Component>.json
+npm run mcp:smoke                                                       # smoke-test every MCP tool
 ```
+
+---
+
+## Contributing & Roadmap
+
+PRs, bug reports, and rule proposals are very welcome! Start with [`CONTRIBUTING.md`](CONTRIBUTING.md).
+
+Areas we'd love help with:
+- **More mutation operators** in `src/auto-mutate.ts` (e.g. array slice/filter mutations, async error branches, optional chaining removal)
+- **Reducing lie-detector false alarms** in `findSuspects()` (with unit tests in `tests/unit/`)
+- **Vitest / Playwright Component Testing adapter** so external projects don't need a custom Vite harness
+- **PR comment formatter** (Markdown summary output for GitHub Actions)
+
+---
 
 ## Limitations (honest)
 
-- The generator is rule-based. On unseen components, most criteria come out as `fixme` (see the blind rounds). This is by design, but it means Bob, or a human, has to fill the gaps.
-- `verify` mutants are generic source edits. A surviving mutant can be *equivalent* (the behaviour doesn't actually change), so a low score is a prompt to look, not a verdict.
-- The suspect matcher compares title words to the identifiers a mutant removed. It catches tests that name a behaviour they don't check. It cannot catch a test with a vague title.
-- React function components with inline JSX only; no class components or CSS-in-JS analysis.
+- The generator is rule-based. On unseen components, most criteria come out as `test.fixme()` by design, so an agent or human fills the remaining gaps.
+- `verify` mutants are generic source edits. A surviving mutant can be *equivalent* (no observable change), so a low score is a prompt to inspect, not a verdict.
+- The suspect matcher compares title words to identifiers removed by a mutant. It catches tests that name behavior they don't verify, not tests with vague titles.
+- React function components with inline JSX only; no class components or CSS-in-JS analysis yet.
+
+---
 
 ## Project layout
 
-```
+```text
 src/            generator, rule engine, verify (auto-mutate.ts), MCP server, HTML report
-harness/        Vite app that mounts any example component with fixtures
-examples/       17 components + stories (Toggle, Rating, Alert, Counter, CharTextarea, SearchBox written blind by Bob)
-tests/e2e/      generated specs      tests/bob/  Bob's gap tests      tests/r4/, tests/r6/  blind rounds, unedited
+harness/        Vite app that mounts example components with fixtures
+examples/       17 components + stories (6 written blind)
+tests/e2e/      generated specs      tests/unit/  fast unit tests (node:test)
+tests/bob/      agent gap tests      tests/r4/, tests/r6/  blind rounds, unedited
 scripts/        planted-bug mutation check, MCP smoke test
-reports/        every measured number
-bob_sessions/   exported IBM Bob sessions + consumption screenshots
-.bob/           MCP config, Test Engineer mode, testgen skill
-.github/        CI: regenerate (must be byte-identical), run, verify
+reports/        committed benchmark outputs
+docs/           demo video, cover image, and hackathon archive (docs/hackathon/)
+bob_sessions/   full IBM Bob Hackathon 2026 case-study logs + screenshots
+.bob/           example agent config (MCP, restricted Test Engineer mode, skill)
+.github/        CI workflows, issue/PR templates
+action.yml      reusable composite GitHub Action for testgen verify
 ```
+
+---
+
+## Origin
+
+TestGenAI was originally built during the **IBM Bob Hackathon 2026**, where 11 recorded agent sessions (documented in [`bob_sessions/`](bob_sessions/) and [`docs/hackathon/`](docs/hackathon/)) drove the blind rounds, real bug fix, parallel mutant triage, and lie-detector audit. Since then it has evolved into an agent-agnostic open-source tool.
 
 ## License
 
-MIT
+[MIT](LICENSE)

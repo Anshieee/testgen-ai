@@ -1,21 +1,43 @@
 {
   "name": "testgen-ai",
-  "version": "0.1.0",
-  "description": "Playwright tests from React components + user stories, with every assertion grounded in the component source",
+  "version": "0.2.0",
+  "description": "AI-written tests can lie. Deterministic React + user-story Playwright test generator, mutation-testing lie detector, and MCP server.",
   "main": "dist/index.js",
+  "types": "dist/index.d.ts",
   "bin": {
-    "testgen": "dist/cli.js"
+    "testgen": "dist/cli.js",
+    "testgen-mcp": "dist/mcp-server.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pranuthi777/testgen-ai.git"
+  },
+  "homepage": "https://github.com/pranuthi777/testgen-ai#readme",
+  "bugs": {
+    "url": "https://github.com/pranuthi777/testgen-ai/issues"
+  },
+  "engines": {
+    "node": ">=18"
   },
   "scripts": {
     "build": "tsc",
+    "typecheck": "tsc --noEmit",
     "dev": "ts-node src/cli.ts",
     "start": "node dist/cli.js",
     "test": "playwright test",
+    "test:unit": "npm run build && node --test tests/unit/*.test.cjs",
     "test:watch": "playwright test --watch",
     "clean": "rm -rf dist",
     "prepare": "npm run build",
     "testgen": "ts-node src/cli.ts generate",
     "testgen:all": "ts-node src/cli.ts batch examples examples",
+    "verify": "ts-node src/cli.ts verify",
     "mutation": "ts-node scripts/mutation-check.ts tests/e2e generated",
     "results": "ts-node scripts/summarize-results.ts",
     "mcp": "ts-node --transpile-only src/mcp-server.ts",
@@ -27,11 +49,18 @@
     "testing",
     "playwright",
     "react",
+    "mutation-testing",
     "test-generation",
     "static-analysis",
+    "ai-testing",
+    "mcp",
+    "mcp-server",
+    "codex",
+    "claude-code",
+    "cursor",
     "ibm-bob"
   ],
-  "author": "TestGenAI",
+  "author": "Pranuthi Garapati",
   "license": "MIT",
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.30.1",
